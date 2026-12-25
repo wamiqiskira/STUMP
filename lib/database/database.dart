@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../core/constants/app_constants.dart';
+import 'daos/ai_dao.dart';
 import 'daos/anatomy_dao.dart';
 import 'daos/cases_dao.dart';
 import 'daos/clinical_docs_dao.dart';
@@ -71,6 +72,7 @@ part 'database.g.dart';
     ClinicalDocsDao,
     MediaDao,
     AnatomyDao,
+    AiDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {

@@ -2,6 +2,15 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.10.0-alpha] — 2026-12-25
+
+### Added (Phase 10 — AI Voice Clinical Interview Assistant)
+- Implemented Supabase Edge Function AI gateway (`backend/supabase/functions/ai-gateway/index.ts`) keeping permanent OpenAI API keys strictly server-side (Shared Pool or clinic BYOK), enforcing JWT auth, clinic membership, credit wallet checks, strict clinical safety system prompt, and separate modality cost accounting (`ai_usage` + `ai_transactions`).
+- Added `AiDao` (`lib/database/daos/ai_dao.dart`) registered in `AppDatabase` covering `ai_sessions`, `ai_transcripts`, `ai_extractions`, `ai_wallets`, `ai_transactions`, `ai_usage`, and clinician-gated promotion into `clinical_histories`.
+- Built `lib/features/ai_assistant/` with 4 interview modes (`patient`, `caregiver`, `clinician_dictation`, `combined`), English/Hindi/Marathi language architecture, configurable `DRAFT` device-specific protocols (`AFO`, `KAFO`, `BK`, `AK`, `CROW`, general prosthetic/orthotic), `SupabaseAiGatewayService`, and safe `OfflinePendingAiService` (never fabricates dummy clinical data).
+- Built `AiInterviewScreen` (`/cases/:caseId/ai-interview`) with separate `ai_processing` consent warning, animated waveform indicator, Pause/Resume/Stop/Cancel controls, live editable transcript, credit balance chip, and mandatory **`AI-GENERATED — PENDING CLINICIAN REVIEW`** approval gate that never modifies measurements.
+- Added synthetic-only `test/unit/ai_assistant_test.dart` (3 tests) and `test/widget/ai_interview_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.9.0-alpha] — 2026-12-25
 
 ### Added (Phase 9 — Offline Synchronization Engine)

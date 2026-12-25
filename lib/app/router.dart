@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/widgets/responsive_scaffold.dart';
+import '../features/ai_assistant/presentation/ai_interview_screen.dart';
 import '../features/anatomy/presentation/anatomy_studio_screen.dart';
 import '../features/authentication/presentation/auth_screen.dart';
 import '../features/cases/presentation/case_detail_screen.dart';
@@ -142,6 +143,14 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                         builder: (BuildContext context, GoRouterState state) {
                           final String caseId = state.pathParameters['caseId']!;
                           return ClinicalWorkspaceScreen(caseId: caseId);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'ai-interview',
+                        name: 'case_ai_interview',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          return AiInterviewScreen(caseId: caseId);
                         },
                       ),
                       GoRoute(

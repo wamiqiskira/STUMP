@@ -490,6 +490,12 @@ class CaseDetailScreen extends ConsumerWidget {
                             ),
                             label: const Text('3D Anatomy'),
                           ),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/ai-interview'),
+                            icon: const Icon(Icons.mic_none_rounded, size: 18),
+                            label: const Text('AI Interview'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),
