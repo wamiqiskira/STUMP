@@ -26,6 +26,7 @@ class SiwcSessionNotifier extends AsyncNotifier<SiwcSession?> {
     required SiwcPendingAuth pending,
     required String code,
     required String returnedState,
+    String? returnedClientId,
   }) async {
     final SiwcSession session = await ref
         .read(siwcAuthServiceProvider)
@@ -33,12 +34,22 @@ class SiwcSessionNotifier extends AsyncNotifier<SiwcSession?> {
           pending: pending,
           code: code,
           returnedState: returnedState,
+          returnedClientId: returnedClientId,
         );
     state = AsyncData<SiwcSession?>(session);
   }
 
   Future<void> disconnect() async {
     await ref.read(siwcAuthServiceProvider).disconnect();
+    state = const AsyncData<SiwcSession?>(null);
+  }
+
+  /// Disconnects and clears the saved issued `client_id` so the next sign-in
+  /// re-registers dynamically with another ChatGPT account or workspace.
+  Future<void> resetDynamicRegistration() async {
+    final SiwcAuthService service = ref.read(siwcAuthServiceProvider);
+    await service.disconnect();
+    await service.clearSavedClientId();
     state = const AsyncData<SiwcSession?>(null);
   }
 }

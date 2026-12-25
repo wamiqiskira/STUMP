@@ -2,6 +2,18 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.2.0-beta.2] — 2026-12-26
+
+### Fixed (Open-Source Sign in with ChatGPT / SIWC Dynamic Registration)
+- **Removed fake/unowned custom redirect URI:** Removed the placeholder `org.poclinicalstudio.app://oauth/siwc-callback` intent filter and `defaultSiwcRedirectUri` in favor of OpenAI's official open-source dynamic registration flow requiring zero OpenAI form submission, zero custom domain, and zero pre-registered `client_id`.
+- **Automatic `127.0.0.1` Loopback OAuth Listener (`SiwcLoopbackServer`):** Binds `http://127.0.0.1:<port>/auth/callback` (strictly `127.0.0.1`, never `localhost`), captures `code`, `state`, `client_id`, and error params automatically, serves a MindOverMeter-styled confirmation page, ignores unrelated paths (`/favicon.ico`), and closes immediately.
+- **Loopback-Only Android Network Security Config:** Added `android/app/src/main/res/xml/network_security_config.xml` keeping cleartext disabled globally and allowing it solely for `127.0.0.1`.
+- **Spec-Compliant Dynamic Registration (`SiwcAuthService`):** Sends `client_id=dynamic_agent_client`, persistent `ext_agent_host_id` (`urn:uuid:...`), `resource=https://api.openai.com/v1`, and `agent_name_hint=P&O Clinical Studio` on first-time sign-in; rejects token exchange without an issued `client_id`; persists issued `oaiapp_...` for returning sign-ins (omitting `agent_name_hint`) and refresh rotation; adds `Switch account / reset` preserving `ext_agent_host_id`.
+- **Spec-Compliant Streaming Responses API (`SiwcChatGptAiGatewayService`):** Auto-discovers available model slugs from `GET /v1/models` (`visibility == "list"`), sends mandatory `store: false` and `stream: true` on `POST /v1/responses`, and parses SSE `response.output_text.delta` / `response.completed` / `response.failed` events cleanly.
+- **Simplified Connect UX (`AiInterviewScreen`):** Removed manual Client ID dialog; added one-tap `"Continue with ChatGPT"` with cancellable waiting dialog and optional `"Paste callback URL instead"` fallback.
+- **Security Hygiene:** Added `android/key.conf` to `.gitignore`.
+- **Verification:** `SECRET_HITS=0`, `159 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=112`, **`75 passed, 0 failed`**, Signed Cloud APK **`71.49 MB`** (`74,961,461` bytes, SHA-256 `559e65e1892de71b802e0b74aa94b13751b5701273602552a07844af0ce29a41`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.2.0-beta.1] — 2026-12-26
 
 ### Fixed & Redesigned (Longitudinal Diagram Bug, Inline Examination Dropdowns & MindOverMeter Theme)

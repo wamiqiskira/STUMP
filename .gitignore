@@ -62,6 +62,7 @@ app.*.map.json
 *.p12
 *.pem
 android/key.properties
+android/key.conf
 
 # Local untracked file kept outside version control
 KEYGEN FOR RSA SECURITY.JPG

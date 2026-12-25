@@ -1,22 +1,35 @@
 # AI Integration Specification — P&O Clinical Studio
 
-## 1. Primary Architecture: Bring Your Own ChatGPT — Sign in with ChatGPT (SIWC)
+## 1. Primary Architecture: Open-Source Sign in with ChatGPT (SIWC) Dynamic Registration
 
-P&O Clinical Studio does **not** serve clinical history through a platform-owned native OpenAI API key. Instead, clinicians authenticate with their own ChatGPT Plus/Pro account via **OpenAI Sign in with ChatGPT (SIWC)** OAuth 2.0 + PKCE (`S256`) for token sharing ([Quickstart](https://developers.openai.com/siwc/quickstart)):
+P&O Clinical Studio does **not** serve clinical history through a platform-owned native OpenAI API key, does **not** require a developer portal form submission, and does **not** require owning a custom domain for redirects.
+
+Instead, it implements OpenAI's official **open-source / locally hosted Sign in with ChatGPT (SIWC)** OAuth 2.0 + PKCE (`S256`) dynamic registration flow ([Quickstart](https://developers.openai.com/siwc/quickstart)):
 
 ```text
-Flutter App (Chrome Custom Tabs / iOS System Browser — NO embedded WebView)
-   │  OAuth 2.0 Authorization Code + PKCE (S256)
+Flutter App (ephemeral local loopback listener: http://127.0.0.1:<port>/auth/callback)
+   │  First-time sign-in:
+   │    client_id=dynamic_agent_client
+   │    ext_agent_host_id=urn:uuid:<persisted-per-install>
+   │    agent_name_hint=P&O Clinical Studio
+   │    resource=https://api.openai.com/v1
+   │    code_challenge_method=S256
+   │  Returning sign-in:
+   │    client_id=<issued oaiapp_...> (agent_name_hint omitted)
    ▼
-https://auth.openai.com/api/accounts/authorize
-   │  (Scopes: openid profile email offline_access resource.invoke chatgpt.tokens.use.direct)
+https://auth.openai.com/api/accounts/authorize  (System browser / Chrome Custom Tabs)
+   │  Scopes: openid profile email offline_access resource.invoke chatgpt.tokens.use.direct
    ▼
-https://auth.openai.com/api/accounts/oauth/token  (code_verifier exchange)
+http://127.0.0.1:<port>/auth/callback?code=...&state=...&client_id=oaiapp_...
+   │  (Loopback server captures params automatically & closes immediately)
+   ▼
+https://auth.openai.com/api/accounts/oauth/token  (code_verifier + issued client_id + resource)
    │  Access token (1h) + rotating Refresh token (30d)
    │  Stored encrypted in OS Keystore / Keychain (FlutterSecureStorage)
    ▼
-POST https://api.openai.com/v1/responses  (Bearer <clinician_siwc_access_token>)
-   │  Strict clinical safety instructions -> JSON draft (`ai_generated`)
+GET  https://api.openai.com/v1/models      (auto-discovers visibility=="list" slug)
+POST https://api.openai.com/v1/responses   (Bearer token, store: false, stream: true)
+   │  SSE stream (`response.output_text.delta` / `response.completed`) -> `ai_generated` draft
    ▼
 Mandatory Clinician Review & Approval Gate -> promotes to `clinical_histories`
 ```
@@ -27,10 +40,13 @@ Mandatory Clinician Review & Approval Gate -> promotes to `clinical_histories`
 - **Authorization:** `https://auth.openai.com/api/accounts/authorize`
 - **Token:** `https://auth.openai.com/api/accounts/oauth/token`
 - **JWKS:** `https://auth.openai.com/.well-known/jwks.json`
+- **Resource indicator:** `https://api.openai.com/v1`
 
-### Zero Secrets in the APK
-- No OpenAI API key or OAuth `client_secret` is ever embedded in the app.
-- Only the **public** registered OpenAI SIWC Client ID (`oaiapp_...`) and redirect URI (`org.poclinicalstudio.app://oauth/siwc-callback`) are configured via `--dart-define` (or entered in the SIWC prompt).
+### Zero Secrets, Zero Form Submission, Zero Custom Domain
+- No OpenAI API key, OAuth `client_secret`, or pre-registered `client_id` is embedded in the APK.
+- First-time sign-in binds `http://127.0.0.1:<port>/auth/callback` (strictly `127.0.0.1`, never `localhost`).
+- Android `network_security_config.xml` keeps cleartext traffic disabled globally and permits it **only** for `127.0.0.1` so the local loopback redirect works safely.
+- A persistent installation `ext_agent_host_id` (`urn:uuid:...`) is generated once in `FlutterSecureStorage` and preserved across restarts, disconnects, and account switches.
 - Token sharing never grants P&O Clinical Studio access to a user's personal ChatGPT chat history.
 
 ## 2. Optional Self-Hosted Backend Proxy

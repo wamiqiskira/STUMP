@@ -226,7 +226,7 @@ class SettingsScreen extends ConsumerWidget {
                               siwcSession != null &&
                                       siwcSession.hasTokenSharingScope
                                   ? 'ChatGPT SIWC (${siwcSession.email ?? 'connected'})'
-                                  : 'BYO ChatGPT (SIWC) — not connected',
+                                  : 'Open-source SIWC (dynamic registration, not connected)',
                         ),
                         const _DiagRow(
                           label: 'Embedded AI secrets',

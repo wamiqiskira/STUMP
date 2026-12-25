@@ -21,6 +21,7 @@ import '../../cases/presentation/case_providers.dart';
 import '../data/ai_gateway_service.dart';
 import '../data/ai_interview_protocols.dart';
 import '../data/siwc_auth_service.dart';
+import '../data/siwc_loopback_server.dart';
 import '../domain/ai_models.dart';
 import 'ai_providers.dart';
 
@@ -150,58 +151,154 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
   Future<void> _connectChatGpt() async {
     final env = ref.read(environmentConfigProvider);
     final SiwcAuthService siwcService = ref.read(siwcAuthServiceProvider);
-    final String? savedClientId = await siwcService.readSavedClientId();
-    if (!mounted) return;
 
-    final String initialClientId =
-        env.hasSiwcClient ? env.siwcClientId : (savedClientId ?? '');
-
-    final String? clientId = await showDialog<String>(
-      context: context,
-      builder:
-          (BuildContext ctx) => _SiwcClientIdDialog(
-            initialClientId: initialClientId,
-            redirectUri: env.siwcRedirectUri,
-          ),
-    );
-    if (clientId == null || clientId.trim().isEmpty || !mounted) return;
-
-    late final SiwcPendingAuth pending;
+    SiwcLoopbackServer? loopbackServer;
+    String redirectUri = env.siwcRedirectUri.trim();
     try {
-      pending = siwcService.beginAuthorization(
-        clientId: clientId,
-        redirectUri: env.siwcRedirectUri,
+      if (redirectUri.isEmpty) {
+        loopbackServer = await SiwcLoopbackServer.start();
+        redirectUri = loopbackServer.redirectUri;
+      }
+
+      final SiwcPendingAuth pending = await siwcService.prepareAuthorization(
+        redirectUri: redirectUri,
+        explicitClientId: env.hasSiwcClient ? env.siwcClientId : null,
       );
-    } catch (e) {
-      if (mounted) setState(() => _statusMessage = e.toString());
-      return;
-    }
 
-    await launchUrl(
-      pending.authorizationUri,
-      mode: LaunchMode.inAppBrowserView,
-    );
-    if (!mounted) return;
+      bool launched = false;
+      try {
+        launched = await launchUrl(
+          pending.authorizationUri,
+          mode: LaunchMode.inAppBrowserView,
+        );
+      } catch (_) {
+        launched = false;
+      }
+      if (!launched) {
+        launched = await launchUrl(
+          pending.authorizationUri,
+          mode: LaunchMode.externalApplication,
+        );
+      }
+      if (!launched && mounted) {
+        setState(
+          () =>
+              _statusMessage =
+                  'Could not open browser automatically. Please try again.',
+        );
+      }
+      if (!mounted) return;
 
-    final String? callbackInput = await showDialog<String>(
-      context: context,
-      builder:
-          (BuildContext ctx) =>
-              _SiwcCallbackDialog(authUrl: pending.authorizationUri.toString()),
-    );
-    if (callbackInput == null || callbackInput.trim().isEmpty || !mounted) {
-      return;
-    }
+      SiwcCallbackResult? callbackResult;
+      bool useManualPaste = loopbackServer == null;
 
-    final parsed = SiwcAuthService.parseCallbackInput(callbackInput);
-    final String returnedState = parsed.state ?? pending.state;
-    try {
+      if (loopbackServer != null) {
+        final SiwcLoopbackServer server = loopbackServer;
+        BuildContext? dialogContext;
+        bool dialogOpen = true;
+        bool settledByServer = false;
+
+        final Future<SiwcCallbackResult> serverFuture = server
+            .waitForCallback()
+            .then((SiwcCallbackResult res) {
+              settledByServer = true;
+              callbackResult = res;
+              final BuildContext? dCtx = dialogContext;
+              if (dialogOpen && dCtx != null && dCtx.mounted) {
+                Navigator.of(dCtx).pop('callback');
+              }
+              return res;
+            })
+            .catchError((Object err) {
+              settledByServer = true;
+              callbackResult = SiwcCallbackResult(
+                error: 'timeout',
+                errorDescription: 'Sign-in timed out ($err). Please try again.',
+              );
+              final BuildContext? dCtx = dialogContext;
+              if (dialogOpen && dCtx != null && dCtx.mounted) {
+                Navigator.of(dCtx).pop('callback');
+              }
+              return callbackResult!;
+            });
+
+        final String? action = await showDialog<String>(
+          context: context,
+          barrierDismissible: false,
+          builder: (BuildContext ctx) {
+            dialogContext = ctx;
+            return _SiwcWaitingDialog(
+              redirectUri: redirectUri,
+              isDynamicRegistration: pending.isDynamicRegistration,
+            );
+          },
+        );
+        dialogOpen = false;
+
+        if (action == 'manual') {
+          useManualPaste = true;
+          await server.close();
+        } else if (action == 'cancel' || action == null) {
+          await server.close();
+          return;
+        } else if (settledByServer) {
+          await serverFuture;
+        }
+      }
+
+      if (useManualPaste) {
+        if (!mounted) return;
+        final String? manualInput = await showDialog<String>(
+          context: context,
+          builder:
+              (BuildContext ctx) => _SiwcCallbackDialog(
+                redirectUriHint: '$redirectUri?code=...&client_id=...',
+              ),
+        );
+        if (manualInput == null || manualInput.trim().isEmpty || !mounted) {
+          return;
+        }
+        final parsed = SiwcAuthService.parseCallbackInput(manualInput);
+        callbackResult = SiwcCallbackResult(
+          code: parsed.code,
+          state: parsed.state ?? pending.state,
+          clientId: parsed.clientId,
+          error: parsed.error,
+          errorDescription: parsed.errorDescription,
+        );
+      }
+
+      final SiwcCallbackResult? result = callbackResult;
+      if (result == null) return;
+      if (result.error == 'cancelled') return;
+      if (result.hasError) {
+        if (mounted) {
+          setState(
+            () =>
+                _statusMessage =
+                    'ChatGPT sign-in error: ${result.errorDescription ?? result.error}',
+          );
+        }
+        return;
+      }
+      if (!result.hasCode) {
+        if (mounted) {
+          setState(
+            () =>
+                _statusMessage =
+                    'ChatGPT sign-in returned without an authorization code.',
+          );
+        }
+        return;
+      }
+
       await ref
           .read(siwcSessionProvider.notifier)
           .completeAuthorization(
             pending: pending,
-            code: parsed.code,
-            returnedState: returnedState,
+            code: result.code!,
+            returnedState: result.state ?? '',
+            returnedClientId: result.clientId,
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -214,6 +311,10 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
       }
     } catch (e) {
       if (mounted) setState(() => _statusMessage = e.toString());
+    } finally {
+      if (loopbackServer != null) {
+        await loopbackServer.close();
+      }
     }
   }
 
@@ -425,9 +526,9 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                               isSiwcReady
                                   ? 'Connected as ${siwcSession.email ?? siwcSession.displayName ?? 'ChatGPT user'}. '
                                       'AI history extraction uses your own ChatGPT plan allowance via OAuth PKCE.'
-                                  : 'No native OpenAI model key is used. Sign in with your own ChatGPT Plus/Pro '
-                                      'account via OAuth 2.0 + PKCE for token sharing. P&O Clinical Studio never '
-                                      'accesses your personal ChatGPT chat history.',
+                                  : 'Open-source Sign in with ChatGPT uses automatic dynamic registration over '
+                                      'local loopback (127.0.0.1) — no OpenAI form submission or API key required. '
+                                      'P&O Clinical Studio never accesses your personal ChatGPT chat history.',
                               style: theme.textTheme.bodySmall,
                             ),
                             const SizedBox(height: 10),
@@ -445,7 +546,7 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                                     ),
                                     label: const Text('Continue with ChatGPT'),
                                   )
-                                else
+                                else ...<Widget>[
                                   OutlinedButton.icon(
                                     onPressed:
                                         () => unawaited(
@@ -461,6 +562,22 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                                     ),
                                     label: const Text('Disconnect ChatGPT'),
                                   ),
+                                  TextButton.icon(
+                                    onPressed:
+                                        () => unawaited(
+                                          ref
+                                              .read(
+                                                siwcSessionProvider.notifier,
+                                              )
+                                              .resetDynamicRegistration(),
+                                        ),
+                                    icon: const Icon(
+                                      Icons.switch_account_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Switch account / reset'),
+                                  ),
+                                ],
                               ],
                             ),
                           ],
@@ -900,71 +1017,61 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
   }
 }
 
-class _SiwcClientIdDialog extends StatefulWidget {
-  const _SiwcClientIdDialog({
-    required this.initialClientId,
+class _SiwcWaitingDialog extends StatelessWidget {
+  const _SiwcWaitingDialog({
     required this.redirectUri,
+    required this.isDynamicRegistration,
   });
 
-  final String initialClientId;
   final String redirectUri;
-
-  @override
-  State<_SiwcClientIdDialog> createState() => _SiwcClientIdDialogState();
-}
-
-class _SiwcClientIdDialogState extends State<_SiwcClientIdDialog> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialClientId);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  final bool isDynamicRegistration;
 
   @override
   Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('Sign in with ChatGPT (SIWC)'),
+      title: const Text('Waiting for ChatGPT sign-in'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              'Enter your public OpenAI SIWC Client ID (oaiapp_...). '
-              'No client secret or API key is used. Registered redirect URI:\n'
-              '${widget.redirectUri}',
-              style: Theme.of(context).textTheme.bodySmall,
+            Row(
+              children: <Widget>[
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    isDynamicRegistration
+                        ? 'Registering this device dynamically with OpenAI...'
+                        : 'Completing sign-in in your browser...',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _ctrl,
-              decoration: const InputDecoration(
-                labelText: 'OpenAI SIWC Client ID',
-                hintText: 'oaiapp_...',
-              ),
+            Text(
+              'After approving token sharing (chatgpt.tokens.use.direct), '
+              'OpenAI will redirect automatically to the local loopback listener:\n'
+              '$redirectUri',
+              style: theme.textTheme.bodySmall,
             ),
           ],
         ),
       ),
       actions: <Widget>[
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          onPressed: () => Navigator.of(context).pop('manual'),
+          child: const Text('Paste callback URL instead'),
         ),
-        FilledButton(
-          onPressed: () {
-            if (_ctrl.text.trim().isEmpty) return;
-            Navigator.of(context).pop(_ctrl.text.trim());
-          },
-          child: const Text('Open browser'),
+        FilledButton.tonal(
+          onPressed: () => Navigator.of(context).pop('cancel'),
+          child: const Text('Cancel'),
         ),
       ],
     );
@@ -972,9 +1079,9 @@ class _SiwcClientIdDialogState extends State<_SiwcClientIdDialog> {
 }
 
 class _SiwcCallbackDialog extends StatefulWidget {
-  const _SiwcCallbackDialog({required this.authUrl});
+  const _SiwcCallbackDialog({required this.redirectUriHint});
 
-  final String authUrl;
+  final String redirectUriHint;
 
   @override
   State<_SiwcCallbackDialog> createState() => _SiwcCallbackDialogState();
@@ -1000,17 +1107,16 @@ class _SiwcCallbackDialogState extends State<_SiwcCallbackDialog> {
           children: <Widget>[
             Text(
               'After approving token sharing (chatgpt.tokens.use.direct) in the browser, '
-              'paste the redirected callback URL (or authorization code) below.',
+              'paste the redirected callback URL below.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _ctrl,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Callback URL or authorization code',
-                hintText:
-                    'org.poclinicalstudio.app://oauth/siwc-callback?code=...',
+              decoration: InputDecoration(
+                labelText: 'Callback URL',
+                hintText: widget.redirectUriHint,
               ),
             ),
           ],

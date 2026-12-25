@@ -3,11 +3,13 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/app_exception.dart';
 import '../../../core/services/secure_storage_service.dart';
 
-/// Official OpenAI Sign in with ChatGPT (SIWC) OIDC endpoints.
+/// Official OpenAI Sign in with ChatGPT (SIWC) OIDC endpoints and
+/// open-source dynamic registration constants.
 class SiwcEndpoints {
   SiwcEndpoints._();
 
@@ -19,6 +21,11 @@ class SiwcEndpoints {
   static const String tokenEndpoint =
       'https://auth.openai.com/api/accounts/oauth/token';
   static const String jwksUri = 'https://auth.openai.com/.well-known/jwks.json';
+  static const String resourceIndicator = 'https://api.openai.com/v1';
+  static const String dynamicClientId = 'dynamic_agent_client';
+  static const String agentNameHint = 'P&O Clinical Studio';
+  static const String loopbackHost = '127.0.0.1';
+  static const String loopbackCallbackPath = '/auth/callback';
   static const String tokenSharingScope = 'chatgpt.tokens.use.direct';
 
   static const List<String> defaultScopes = <String>[
@@ -36,6 +43,8 @@ class SiwcPendingAuth {
   const SiwcPendingAuth({
     required this.clientId,
     required this.redirectUri,
+    required this.extAgentHostId,
+    required this.isDynamicRegistration,
     required this.state,
     required this.nonce,
     required this.codeVerifier,
@@ -45,6 +54,8 @@ class SiwcPendingAuth {
 
   final String clientId;
   final String redirectUri;
+  final String extAgentHostId;
+  final bool isDynamicRegistration;
   final String state;
   final String nonce;
   final String codeVerifier;
@@ -114,10 +125,15 @@ class SiwcSession {
   }
 }
 
-/// Public-client OAuth 2.0 + PKCE (`S256`) Sign in with ChatGPT service.
+/// Public-client OAuth 2.0 + PKCE (`S256`) Sign in with ChatGPT service
+/// supporting OpenAI's open-source dynamic client registration flow.
 ///
-/// Zero client secrets or permanent OpenAI API keys are stored in the APK.
-/// Tokens live encrypted inside OS Keystore / Keychain (`FlutterSecureStorage`).
+/// First-time sign-in uses `client_id=dynamic_agent_client` with a persistent
+/// local `ext_agent_host_id` and `agent_name_hint` over a `127.0.0.1` loopback
+/// redirect — no OpenAI form submission, custom domain, or client secret is
+/// required. OpenAI issues a per-user `client_id` (`oaiapp_...`) in the
+/// callback, which is persisted locally for subsequent sign-ins and token
+/// refreshes.
 class SiwcAuthService {
   SiwcAuthService({required SecureStorageService storage, Dio? dio})
     : _storage = storage,
@@ -132,6 +148,8 @@ class SiwcAuthService {
 
   static const String _storageKey = 'po_clinical_siwc_session_v1';
   static const String _clientIdStorageKey = 'po_clinical_siwc_client_id_v1';
+  static const String _hostIdStorageKey = 'po_clinical_siwc_host_id_v1';
+  static const Uuid _uuid = Uuid();
 
   final SecureStorageService _storage;
   final Dio _dio;
@@ -154,39 +172,99 @@ class SiwcAuthService {
 
   static String _randomToken() => generateVerifier(byteLength: 24);
 
-  /// Starts a PKCE authorization request targeting OpenAI's official endpoint.
-  SiwcPendingAuth beginAuthorization({
-    required String clientId,
+  /// Returns a stable installation-level `ext_agent_host_id` (`urn:uuid:...`),
+  /// creating and persisting it before the first sign-in.
+  Future<String> getOrCreateHostId() async {
+    final String? existing = await _storage.read(key: _hostIdStorageKey);
+    if (existing != null && existing.trim().isNotEmpty) {
+      return existing.trim();
+    }
+    final String created = 'urn:uuid:${_uuid.v4()}';
+    await _storage.write(key: _hostIdStorageKey, value: created);
+    return created;
+  }
+
+  /// Prepares an authorization request using either an explicit/saved issued
+  /// `client_id` or `dynamic_agent_client` for first-time open-source signup.
+  Future<SiwcPendingAuth> prepareAuthorization({
     required String redirectUri,
+    String? explicitClientId,
+    List<String> scopes = SiwcEndpoints.defaultScopes,
+  }) async {
+    final String hostId = await getOrCreateHostId();
+    final String? savedClientId = await readSavedClientId();
+    final String trimmedExplicit = (explicitClientId ?? '').trim();
+    final String resolvedClientId =
+        trimmedExplicit.isNotEmpty
+            ? trimmedExplicit
+            : (savedClientId != null && savedClientId.trim().isNotEmpty
+                ? savedClientId.trim()
+                : SiwcEndpoints.dynamicClientId);
+    return beginAuthorization(
+      clientId: resolvedClientId,
+      redirectUri: redirectUri,
+      extAgentHostId: hostId,
+      scopes: scopes,
+    );
+  }
+
+  /// Starts a PKCE authorization request targeting OpenAI's official endpoint.
+  ///
+  /// When [clientId] is blank or `dynamic_agent_client`, includes
+  /// `agent_name_hint` for initial open-source dynamic registration. Returning
+  /// sign-ins with an issued `oaiapp_...` client ID omit `agent_name_hint`.
+  SiwcPendingAuth beginAuthorization({
+    String clientId = SiwcEndpoints.dynamicClientId,
+    required String redirectUri,
+    required String extAgentHostId,
     List<String> scopes = SiwcEndpoints.defaultScopes,
   }) {
-    final String trimmedClient = clientId.trim();
-    if (trimmedClient.isEmpty) {
+    final String trimmedClient =
+        clientId.trim().isEmpty
+            ? SiwcEndpoints.dynamicClientId
+            : clientId.trim();
+    final String trimmedRedirect = redirectUri.trim();
+    final String trimmedHostId = extAgentHostId.trim();
+    if (trimmedRedirect.isEmpty) {
       throw const AuthException(
-        'Enter your registered OpenAI SIWC Client ID (starts with oaiapp_).',
+        'Missing redirect URI for Sign in with ChatGPT authorization.',
       );
     }
+    if (trimmedHostId.isEmpty) {
+      throw const AuthException(
+        'Missing ext_agent_host_id for Sign in with ChatGPT authorization.',
+      );
+    }
+
+    final bool isDynamic = trimmedClient == SiwcEndpoints.dynamicClientId;
     final String state = _randomToken();
     final String nonce = _randomToken();
     final String verifier = generateVerifier();
     final String challenge = deriveCodeChallenge(verifier);
 
-    final Uri authUri = Uri.parse(SiwcEndpoints.authorizationEndpoint).replace(
-      queryParameters: <String, String>{
-        'response_type': 'code',
-        'client_id': trimmedClient,
-        'redirect_uri': redirectUri.trim(),
-        'scope': scopes.join(' '),
-        'state': state,
-        'nonce': nonce,
-        'code_challenge': challenge,
-        'code_challenge_method': 'S256',
-      },
-    );
+    final Map<String, String> params = <String, String>{
+      'response_type': 'code',
+      'client_id': trimmedClient,
+      'redirect_uri': trimmedRedirect,
+      'scope': scopes.join(' '),
+      'resource': SiwcEndpoints.resourceIndicator,
+      'ext_agent_host_id': trimmedHostId,
+      'state': state,
+      'nonce': nonce,
+      'code_challenge': challenge,
+      'code_challenge_method': 'S256',
+      if (isDynamic) 'agent_name_hint': SiwcEndpoints.agentNameHint,
+    };
+
+    final Uri authUri = Uri.parse(
+      SiwcEndpoints.authorizationEndpoint,
+    ).replace(queryParameters: params);
 
     return SiwcPendingAuth(
       clientId: trimmedClient,
-      redirectUri: redirectUri.trim(),
+      redirectUri: trimmedRedirect,
+      extAgentHostId: trimmedHostId,
+      isDynamicRegistration: isDynamic,
       state: state,
       nonce: nonce,
       codeVerifier: verifier,
@@ -195,40 +273,76 @@ class SiwcAuthService {
     );
   }
 
-  /// Extracts `code` and `state` from a full callback URL or raw code string.
-  static ({String code, String? state}) parseCallbackInput(String input) {
+  /// Extracts `code`, `state`, `client_id`, and error fields from a full
+  /// callback URL or raw authorization code string.
+  static ({
+    String code,
+    String? state,
+    String? clientId,
+    String? error,
+    String? errorDescription,
+  })
+  parseCallbackInput(String input) {
     final String trimmed = input.trim();
     final Uri? uri = Uri.tryParse(trimmed);
-    if (uri != null && uri.queryParameters.containsKey('code')) {
+    if (uri != null &&
+        (uri.queryParameters.containsKey('code') ||
+            uri.queryParameters.containsKey('error'))) {
       return (
-        code: uri.queryParameters['code']!,
+        code: uri.queryParameters['code'] ?? '',
         state: uri.queryParameters['state'],
+        clientId: uri.queryParameters['client_id'],
+        error: uri.queryParameters['error'],
+        errorDescription: uri.queryParameters['error_description'],
       );
     }
-    return (code: trimmed, state: null);
+    return (
+      code: trimmed,
+      state: null,
+      clientId: null,
+      error: null,
+      errorDescription: null,
+    );
   }
 
   /// Exchanges an authorization code using PKCE `code_verifier` (no client secret).
+  ///
+  /// For dynamic registration, [returnedClientId] MUST supply the issued
+  /// `oaiapp_...` client ID returned by OpenAI in the callback.
   Future<SiwcSession> completeAuthorization({
     required SiwcPendingAuth pending,
     required String code,
     required String returnedState,
+    String? returnedClientId,
   }) async {
     if (returnedState != pending.state) {
       throw const AuthException(
         'OAuth state mismatch — aborting sign-in to protect against CSRF.',
       );
     }
+    final String effectiveClientId =
+        (returnedClientId != null && returnedClientId.trim().isNotEmpty)
+            ? returnedClientId.trim()
+            : pending.clientId;
+    if (effectiveClientId.isEmpty ||
+        effectiveClientId == SiwcEndpoints.dynamicClientId) {
+      throw const AuthException(
+        'OpenAI callback did not return an issued client_id — cannot exchange '
+        'code with dynamic_agent_client.',
+      );
+    }
+
     try {
       final Response<Map<String, Object?>> res = await _dio
           .post<Map<String, Object?>>(
             SiwcEndpoints.tokenEndpoint,
             data: <String, String>{
               'grant_type': 'authorization_code',
-              'client_id': pending.clientId,
+              'client_id': effectiveClientId,
               'code': code.trim(),
               'redirect_uri': pending.redirectUri,
               'code_verifier': pending.codeVerifier,
+              'resource': SiwcEndpoints.resourceIndicator,
             },
             options: Options(
               contentType: Headers.formUrlEncodedContentType,
@@ -237,12 +351,12 @@ class SiwcAuthService {
           );
       final SiwcSession session = _parseTokenResponse(
         res.data ?? const <String, Object?>{},
-        clientId: pending.clientId,
+        clientId: effectiveClientId,
         expectedNonce: pending.nonce,
         requestedScopes: SiwcEndpoints.defaultScopes,
       );
       await _persist(session);
-      await saveClientId(pending.clientId);
+      await saveClientId(effectiveClientId);
       return session;
     } on DioException catch (e) {
       throw AuthException('ChatGPT sign-in failed: ${_extractError(e)}');
@@ -264,13 +378,19 @@ class SiwcAuthService {
     return null;
   }
 
-  /// Saves the public SIWC Client ID (`oaiapp_...`) for convenient reuse.
+  /// Saves the issued SIWC Client ID (`oaiapp_...`) for returning sign-ins.
   Future<void> saveClientId(String clientId) async {
     await _storage.write(key: _clientIdStorageKey, value: clientId.trim());
   }
 
   Future<String?> readSavedClientId() {
     return _storage.read(key: _clientIdStorageKey);
+  }
+
+  /// Clears only the saved issued `client_id` so the user can re-register with
+  /// another ChatGPT account/workspace while keeping `ext_agent_host_id` intact.
+  Future<void> clearSavedClientId() {
+    return _storage.delete(key: _clientIdStorageKey);
   }
 
   /// Returns a valid Bearer token, rotating the 30-day refresh token when needed.
@@ -299,6 +419,7 @@ class SiwcAuthService {
               'grant_type': 'refresh_token',
               'client_id': current.clientId,
               'refresh_token': current.refreshToken!,
+              'resource': SiwcEndpoints.resourceIndicator,
             },
             options: Options(
               contentType: Headers.formUrlEncodedContentType,
@@ -322,7 +443,7 @@ class SiwcAuthService {
     }
   }
 
-  /// Revokes local SIWC credentials from secure storage.
+  /// Revokes local SIWC session tokens from secure storage.
   Future<void> disconnect() {
     return _storage.delete(key: _storageKey);
   }

@@ -22,8 +22,11 @@ enum AppEnvironment {
 /// Non-secret runtime configuration supplied at build time via `--dart-define`.
 ///
 /// Permanent AI provider secrets (e.g. OpenAI API keys or client secrets) must
-/// NEVER be added here. AI clinical history uses Bring Your Own ChatGPT via
-/// Sign in with ChatGPT (SIWC) OAuth 2.0 + PKCE (`oaiapp_` public client ID).
+/// NEVER be added here. AI clinical history uses OpenAI's open-source
+/// Sign in with ChatGPT (SIWC) dynamic registration flow
+/// (`client_id=dynamic_agent_client` + persistent `ext_agent_host_id` over an
+/// ephemeral `http://127.0.0.1:<port>/auth/callback` loopback listener) — zero
+/// OpenAI form submission, custom domain, or pre-registered client ID required.
 @immutable
 class EnvironmentConfig {
   const EnvironmentConfig({
@@ -32,11 +35,11 @@ class EnvironmentConfig {
     required this.supabaseAnonKey,
     this.siwcClientId = '',
     this.siwcRedirectUri = defaultSiwcRedirectUri,
-    this.siwcModel = 'gpt-4o-mini',
+    this.siwcModel = '',
   });
 
-  static const String defaultSiwcRedirectUri =
-      'org.poclinicalstudio.app://oauth/siwc-callback';
+  /// Empty by default: activates automatic `http://127.0.0.1:<port>/auth/callback`.
+  static const String defaultSiwcRedirectUri = '';
 
   factory EnvironmentConfig.fromDartDefines() {
     const String env = String.fromEnvironment('APP_ENV', defaultValue: 'dev');
@@ -55,7 +58,7 @@ class EnvironmentConfig {
     );
     const String siwcModel = String.fromEnvironment(
       'SIWC_MODEL',
-      defaultValue: 'gpt-4o-mini',
+      defaultValue: '',
     );
     return EnvironmentConfig(
       environment: AppEnvironment.parse(env),
