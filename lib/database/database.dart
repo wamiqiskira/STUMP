@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../core/constants/app_constants.dart';
 import 'daos/cases_dao.dart';
+import 'daos/clinical_docs_dao.dart';
 import 'daos/dashboard_dao.dart';
 import 'daos/measurements_dao.dart';
 import 'daos/patients_dao.dart';
@@ -60,7 +61,13 @@ part 'database.g.dart';
     SyncOperations,
     SyncMetadata,
   ],
-  daos: <Type>[DashboardDao, PatientsDao, CasesDao, MeasurementsDao],
+  daos: <Type>[
+    DashboardDao,
+    PatientsDao,
+    CasesDao,
+    MeasurementsDao,
+    ClinicalDocsDao,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])

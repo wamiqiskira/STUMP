@@ -463,6 +463,15 @@ class CaseDetailScreen extends ConsumerWidget {
                             ),
                             label: const Text('Measurements'),
                           ),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/clinical'),
+                            icon: const Icon(
+                              Icons.fact_check_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Clinical docs'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),

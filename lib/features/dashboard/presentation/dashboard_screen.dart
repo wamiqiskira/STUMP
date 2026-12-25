@@ -360,14 +360,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _QuickActionTile(
         icon: Icons.mic_none_rounded,
         label: 'Record clinical history',
-        onTap:
-            () => _showModuleRoadmapSheet(
-              title: 'Clinical History & AI Voice Assistant',
-              phase: 'Scheduled for Phase 5 & Phase 10',
-              description:
-                  'Structured manual history forms arrive in Phase 5. Secure backend '
-                  'AI voice interviews arrive in Phase 10.',
-            ),
+        onTap: () => context.go('/cases'),
       ),
       _QuickActionTile(
         icon: Icons.photo_camera_outlined,

@@ -2,6 +2,15 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.5.0-alpha] — 2026-12-25
+
+### Added (Phase 5 — Clinical Assessment & Documentation)
+- Added domain models (`lib/features/clinical_assessment/domain/clinical_doc_models.dart`) covering all 14 general examination fields, 10 orthotic assessment fields, 12 prosthetic assessment fields, 9 clinical history fields, plus visit and revisioned note input types.
+- Added `ClinicalDocsDao` (`lib/database/daos/clinical_docs_dao.dart`) registered in `AppDatabase`, plus `ClinicalDocsRepository` and Riverpod providers with atomic offline persistence, audit logging, and sync queue entries.
+- Built `ClinicalWorkspaceScreen` (`/cases/:caseId/clinical`) with 4 tabs: `History`, `Examination` (with docked `Draft`/`Reviewed` + `Save assessment` bar), `Notes` (dedicated `_NoteDialog` and revision history bottom sheet), and `Visits` (dedicated `_VisitDialog`).
+- Wired `CaseDetailScreen` ("Clinical docs" button) and Dashboard ("Record clinical history" quick action).
+- Added `test/unit/clinical_docs_repository_test.dart` (3 tests) and `test/widget/clinical_docs_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.4.0-alpha] — 2026-12-25
 
 ### Added (Phase 4 — Measurement Engine & Versioned Templates)
