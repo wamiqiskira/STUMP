@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 
 import '../../../core/constants/clinical_constants.dart';
+import '../../../core/utilities/unit_converter.dart';
 import '../../../core/widgets/clinical_card.dart';
 import '../../../core/widgets/clinical_empty_state.dart';
 import '../../../core/widgets/clinical_loading_state.dart';
@@ -97,6 +98,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final dels =
         await (db.select(db.deliveryRecords)
           ..where((t) => t.caseId.equals(c.id) & t.deletedAt.isNull())).get();
+    final sketches =
+        await (db.select(db.anatomicalAnnotations)..where(
+          (t) =>
+              t.caseId.equals(c.id) &
+              t.annotationType.equals('clinical_sketch') &
+              t.deletedAt.isNull(),
+        )).get();
+    final String? sketchJson =
+        sketches.isNotEmpty ? sketches.last.geometryJson : null;
 
     Map<String, String> decodeMap(String raw) {
       try {
@@ -160,26 +170,34 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       patientDetails: <String, String>{
         'Full name': pRec.fullName,
         'Patient ID': pRec.patientNumber,
-        'Mobile': pRec.mobileNumber ?? '—',
+        'Mobile': pRec.mobileNumber ?? '-',
         'Allergies': pRec.allergies ?? 'None recorded',
-        'Medical history': pRec.medicalHistory ?? '—',
-        'Surgical history': pRec.surgicalHistory ?? '—',
+        'Medical history': pRec.medicalHistory ?? '-',
+        'Surgical history': pRec.surgicalHistory ?? '-',
       },
       historyEntries: historyMap,
       orthoticFindings: orthoMap,
       prostheticFindings: prosMap,
       measurements:
-          meas
-              .map(
-                (m) => ReportMeasurementRow(
-                  name: m.measurementName,
-                  side: m.laterality,
-                  value: m.numericValue?.toString() ?? (m.textValue ?? '—'),
-                  unit: m.displayUnit,
-                  method: m.measurementTechnique ?? '',
-                ),
-              )
-              .toList(),
+          meas.map((m) {
+            final String displayVal =
+                m.numericValue != null
+                    ? UnitConverter.formatValue(
+                      UnitConverter.convert(
+                        value: m.numericValue!,
+                        fromUnit: m.canonicalUnit,
+                        toUnit: m.displayUnit,
+                      ),
+                    )
+                    : (m.textValue ?? '-');
+            return ReportMeasurementRow(
+              name: m.measurementName,
+              side: m.laterality,
+              value: displayVal,
+              unit: m.displayUnit,
+              method: m.measurementTechnique ?? '',
+            );
+          }).toList(),
       landmarks:
           landmarks
               .take(25)
@@ -198,7 +216,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           castings
               .map(
                 (r) =>
-                    '${r.method ?? 'Casting'} (${r.materials ?? '—'}): ${r.notes ?? ''}',
+                    '${r.method ?? 'Casting'} (${r.materials ?? '-'}): ${r.notes ?? ''}',
               )
               .toList(),
       fabricationNotes:
@@ -212,16 +230,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           fits
               .map(
                 (r) =>
-                    'Comfort ${r.comfortScore ?? '—'}/10 • Pressure: ${r.pressureAreas ?? '—'} • Gait: ${r.gaitObservations ?? '—'}',
+                    'Comfort ${r.comfortScore ?? '-'}/10 | Pressure: ${r.pressureAreas ?? '-'} | Gait: ${r.gaitObservations ?? '-'}',
               )
               .toList(),
       deliveryNotes:
           dels
               .map(
                 (r) =>
-                    '${r.deviceSummary ?? 'Delivered'} • Wear: ${r.wearingInstructions ?? '—'}',
+                    '${r.deviceSummary ?? 'Delivered'} | Wear: ${r.wearingInstructions ?? '-'}',
               )
               .toList(),
+      clinicalSketchJson: sketchJson,
     );
   }
 

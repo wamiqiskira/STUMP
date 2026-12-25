@@ -1,8 +1,10 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../measurements/domain/anatomical_diagram_models.dart';
 import '../domain/report_models.dart';
 
 /// Pure offline PDF generation engine supporting all 13 clinical report templates (Part 16).
@@ -215,6 +217,11 @@ class PdfReportService {
               _buildCircProfileChart(circRows),
               pw.SizedBox(height: 10),
             ],
+            if (b.clinicalSketchJson != null &&
+                b.clinicalSketchJson!.trim().isNotEmpty) ...<pw.Widget>[
+              _buildClinicalSketchVectorBox(b.clinicalSketchJson!),
+              pw.SizedBox(height: 10),
+            ],
             pw.TableHelper.fromTextArray(
               headerStyle: const pw.TextStyle(
                 fontWeight: pw.FontWeight.bold,
@@ -245,11 +252,11 @@ class PdfReportService {
           ],
         ];
       case PdfReportType.bilateralComparison:
-        final Map<String, Map<String, String>> grouped =
-            <String, Map<String, String>>{};
+        final Map<String, Map<String, ReportMeasurementRow>> grouped =
+            <String, Map<String, ReportMeasurementRow>>{};
         for (final ReportMeasurementRow m in b.measurements) {
-          grouped.putIfAbsent(m.name, () => <String, String>{});
-          grouped[m.name]![m.side.toLowerCase()] = '${m.value} ${m.unit}';
+          grouped.putIfAbsent(m.name, () => <String, ReportMeasurementRow>{});
+          grouped[m.name]![m.side.toLowerCase()] = m;
         }
         return <pw.Widget>[
           _sectionTitle('Bilateral comparison'),
@@ -266,17 +273,33 @@ class PdfReportService {
               ),
               cellStyle: const pw.TextStyle(fontSize: 9),
               headerDecoration: const pw.BoxDecoration(color: PdfColors.teal50),
-              headers: const <String>['Measurement', 'Right', 'Left'],
+              headers: const <String>[
+                'Measurement',
+                'Right',
+                'Left',
+                'Difference',
+              ],
               data:
-                  grouped.entries
-                      .map(
-                        (e) => <String>[
-                          e.key,
-                          e.value['right'] ?? '-',
-                          e.value['left'] ?? '-',
-                        ],
-                      )
-                      .toList(),
+                  grouped.entries.map((e) {
+                    final ReportMeasurementRow? r = e.value['right'];
+                    final ReportMeasurementRow? l = e.value['left'];
+                    String diff = '-';
+                    if (r != null && l != null && r.unit == l.unit) {
+                      final double? rv = double.tryParse(r.value);
+                      final double? lv = double.tryParse(l.value);
+                      if (rv != null && lv != null) {
+                        final double d = (rv - lv).abs();
+                        diff =
+                            '${d.toStringAsFixed(d % 1 == 0 ? 0 : 1)} ${r.unit}';
+                      }
+                    }
+                    return <String>[
+                      e.key,
+                      r == null ? '-' : '${r.value} ${r.unit}',
+                      l == null ? '-' : '${l.value} ${l.unit}',
+                      diff,
+                    ];
+                  }).toList(),
             ),
         ];
       case PdfReportType.anatomicalLandmarks:
@@ -543,6 +566,219 @@ class PdfReportService {
               ),
             );
           }),
+        ],
+      ),
+    );
+  }
+
+  /// Renders the clinician's rough paper sketchpad as crisp vector strokes + labels on PDF.
+  pw.Widget _buildClinicalSketchVectorBox(String sketchJson) {
+    final ClinicalSketchDoc doc = ClinicalSketchDoc.fromJsonString(sketchJson);
+    if (doc.strokes.isEmpty) return pw.SizedBox();
+    const double boxW = 460;
+    const double boxH = 150;
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(8),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColors.grey300),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: <pw.Widget>[
+          pw.Text(
+            'Clinic rough diagram (${doc.template.label})',
+            style: const pw.TextStyle(
+              fontSize: 9,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.teal800,
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          pw.SizedBox(
+            width: boxW,
+            height: boxH,
+            child: pw.Stack(
+              children: <pw.Widget>[
+                pw.Positioned.fill(
+                  child: pw.CustomPaint(
+                    painter: (PdfGraphics canvas, PdfPoint size) {
+                      // Faint border grid frame
+                      canvas
+                        ..setColor(PdfColors.grey200)
+                        ..setLineWidth(0.5)
+                        ..drawRect(0, 0, size.x, size.y)
+                        ..strokePath();
+
+                      // Light background template guide matching clinic sketchpad
+                      canvas
+                        ..setColor(PdfColors.grey300)
+                        ..setLineWidth(1.0);
+                      switch (doc.template) {
+                        case SketchBackgroundTemplate.blank:
+                          break;
+                        case SketchBackgroundTemplate.bkLimb:
+                        case SketchBackgroundTemplate.akLimb:
+                          canvas
+                            ..moveTo(size.x * 0.85, size.y * 0.76)
+                            ..curveTo(
+                              size.x * 0.45,
+                              size.y * 0.74,
+                              size.x * 0.18,
+                              size.y * 0.66,
+                              size.x * 0.14,
+                              size.y * 0.50,
+                            )
+                            ..curveTo(
+                              size.x * 0.18,
+                              size.y * 0.34,
+                              size.x * 0.45,
+                              size.y * 0.26,
+                              size.x * 0.85,
+                              size.y * 0.24,
+                            )
+                            ..strokePath();
+                        case SketchBackgroundTemplate.lowerLimbBilateral:
+                          canvas
+                            ..drawLine(
+                              size.x * 0.42,
+                              size.y * 0.86,
+                              size.x * 0.42,
+                              size.y * 0.12,
+                            )
+                            ..drawLine(
+                              size.x * 0.58,
+                              size.y * 0.86,
+                              size.x * 0.58,
+                              size.y * 0.38,
+                            )
+                            ..drawLine(
+                              size.x * 0.36,
+                              size.y * 0.86,
+                              size.x * 0.64,
+                              size.y * 0.86,
+                            )
+                            ..strokePath();
+                        case SketchBackgroundTemplate.afoFoot:
+                          canvas
+                            ..moveTo(size.x * 0.35, size.y * 0.82)
+                            ..lineTo(size.x * 0.35, size.y * 0.22)
+                            ..lineTo(size.x * 0.72, size.y * 0.22)
+                            ..lineTo(size.x * 0.72, size.y * 0.34)
+                            ..lineTo(size.x * 0.48, size.y * 0.38)
+                            ..lineTo(size.x * 0.48, size.y * 0.82)
+                            ..strokePath();
+                        case SketchBackgroundTemplate.upperLimb:
+                          canvas
+                            ..drawRRect(
+                              size.x * 0.18,
+                              size.y * 0.38,
+                              size.x * 0.64,
+                              size.y * 0.24,
+                              14,
+                              14,
+                            )
+                            ..strokePath();
+                        case SketchBackgroundTemplate.spine:
+                          canvas
+                            ..drawRRect(
+                              size.x * 0.34,
+                              size.y * 0.13,
+                              size.x * 0.32,
+                              size.y * 0.74,
+                              12,
+                              12,
+                            )
+                            ..drawLine(
+                              size.x * 0.50,
+                              size.y * 0.86,
+                              size.x * 0.50,
+                              size.y * 0.14,
+                            )
+                            ..strokePath();
+                      }
+
+                      for (final SketchStroke st in doc.strokes) {
+                        if (st.points.isEmpty) continue;
+                        final PdfColor col = PdfColor.fromInt(st.colorValue);
+                        canvas
+                          ..setColor(col)
+                          ..setLineWidth(math.max(0.8, st.strokeWidth * 0.6));
+                        double tx(double nx) => nx * size.x;
+                        double ty(double ny) => (1.0 - ny) * size.y;
+                        if (st.tool == 'pen') {
+                          canvas.moveTo(
+                            tx(st.points.first[0]),
+                            ty(st.points.first[1]),
+                          );
+                          for (int i = 1; i < st.points.length; i++) {
+                            canvas.lineTo(
+                              tx(st.points[i][0]),
+                              ty(st.points[i][1]),
+                            );
+                          }
+                          canvas.strokePath();
+                        } else if (st.tool == 'dimension_line' &&
+                            st.points.length >= 2) {
+                          final double ax = tx(st.points.first[0]);
+                          final double ay = ty(st.points.first[1]);
+                          final double bx = tx(st.points.last[0]);
+                          final double by = ty(st.points.last[1]);
+                          canvas
+                            ..drawLine(ax, ay, bx, by)
+                            ..strokePath();
+                        } else if (st.tool == 'circumference_ring' &&
+                            st.points.length >= 2) {
+                          final double ax = tx(st.points.first[0]);
+                          final double ay = ty(st.points.first[1]);
+                          final double bx = tx(st.points.last[0]);
+                          final double by = ty(st.points.last[1]);
+                          final double rx = (bx - ax).abs() / 2;
+                          final double ry = (by - ay).abs() / 2;
+                          canvas
+                            ..drawEllipse((ax + bx) / 2, (ay + by) / 2, rx, ry)
+                            ..strokePath();
+                        } else if (st.tool == 'label_pin') {
+                          canvas
+                            ..drawEllipse(
+                              tx(st.points.first[0]),
+                              ty(st.points.first[1]),
+                              2.5,
+                              2.5,
+                            )
+                            ..fillPath();
+                        }
+                      }
+                    },
+                  ),
+                ),
+                // Overlay ASCII-safe text labels for every label_pin stroke
+                for (final SketchStroke st in doc.strokes)
+                  if (st.tool == 'label_pin' &&
+                      st.points.isNotEmpty &&
+                      st.text != null &&
+                      st.text!.trim().isNotEmpty)
+                    pw.Positioned(
+                      left: (st.points.first[0] * boxW + 6).clamp(
+                        0.0,
+                        boxW - 70,
+                      ),
+                      top: (st.points.first[1] * boxH - 6).clamp(
+                        0.0,
+                        boxH - 14,
+                      ),
+                      child: pw.Text(
+                        st.text!.trim().replaceAll(RegExp(r'[^\x20-\x7E]'), ''),
+                        style: pw.TextStyle(
+                          fontSize: 7.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColor.fromInt(st.colorValue),
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
         ],
       ),
     );

@@ -2,6 +2,20 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.1.0-beta.2] — 2026-12-25
+
+### Fixed & Added (PDF Accuracy, Vector Clinic Sketch Export & One-Handed Clinic UX)
+- **PDF Unit Conversion Bug Fix (`ReportsScreen`):** Converted `m.numericValue` from canonical `mm` to `m.displayUnit` (`in`/`cm`/`mm`) via `UnitConverter.convert` + `formatValue` before rendering PDF tables and charts (previously raw `mm` values could print beside `in`/`cm` headers!).
+- **ASCII-Safe PDF Text:** Replaced Unicode em-dashes and bullets in `reports_screen.dart` with ASCII `-`/`|` (`PDF_NON_ASCII_HITS=0` in `pdf_report_service.dart`).
+- **Printable Vector Clinic Sketch (`PdfReportService`):** Renders saved `clinical_sketch` documents (background limb/spine/foot outline + pen strokes + length arrows + circumference rings + `pw.Positioned` ASCII-safe text labels) right inside the printed PDF measurement sheet.
+- **Bilateral Comparison Delta Column:** Added `Difference` (`|Right - Left|`) column to PDF `bilateralComparison` tables when both sides share units.
+- **Ottobock Diagram Tap-to-Focus & Keyboard `Next` Flow (`InteractiveMeasurementDiagrams`):** Tapping directly on any vertical callout stem on the wireframe canvas focuses that station's pill input; pills use `TextInputAction.next` for smooth one-handed entry across `0"`–`6"`+ levels.
+- **1-Tap P&O Sketch Stamps (`ClinicalSketchpadWidget`):** Added quick stamp chips (`MPT`, `Fib head`, `Distal`, `Pressure`, `Relief`, `Tender`) that place labelled pins with one tap without opening a typing dialog.
+- **Unsaved-Changes Guard & Inline Revision History (`ClinicalRecordSheetScreen`):** Added `PopScope` + Back confirmation (`Keep editing` / `Discard` / `Save & leave`) when diagram values are dirty, and converted Recorded Measurements chips to `ActionChip`s opening the append-only `measurement_revisions` bottom sheet.
+- **Notes-Style Home Sort Toggle (`DashboardScreen`):** Added `Recent` / `A-Z` toggle chip beside filter chips for quick alphabetical lookup across large patient lists.
+- **Tests:** Added `test/widget/all_screens_phone_overflow_test.dart` (verifies all 5 tabs at `390×844` with zero overflow), PDF vector sketch + 1-inch profile chart test in `test/unit/pdf_report_service_test.dart`, and unsaved-guard + quick stamp test in `test/widget/unified_record_flow_test.dart`.
+- **Verification:** `0` secrets, `0` TODOs, `0` non-ASCII chars in PDF service, `156 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`72 passed, 0 failed`**, Release APK **`71.02 MB`** (SHA-256 `c5a5900897f13b06125ac1e3c92dac8c57dbdbc01960ab41b04b6ebc10716c62`).
+
 ## [1.1.0-beta.1] — 2026-12-25
 
 ### Added (Ottobock-Style Diagrams, Unified Single-Page Sheet & Notes-Style Home)

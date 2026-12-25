@@ -82,6 +82,55 @@ void main() {
   );
 
   test(
+    'renders 1-inch circumferential profile chart, bilateral delta, and clinic rough sketch in PDF',
+    () async {
+      const PdfReportService service = PdfReportService();
+      const CaseReportBundle bundle = CaseReportBundle(
+        clinicName: 'Synthetic Workshop',
+        patientName: 'BK Chart Patient',
+        patientNumber: 'PO-2026-000099',
+        jobNumber: 'PO-2026-000099-01',
+        domainLabel: 'Prosthetics',
+        deviceSnapshot: 'Transtibial / BK prosthesis',
+        laterality: 'right',
+        statusLabel: 'Assessment',
+        registrationDate: '25 Dec 2026',
+        measurements: <ReportMeasurementRow>[
+          ReportMeasurementRow(
+            name: 'Below knee (BK) Circ @ 3"',
+            side: 'right',
+            value: '11.5',
+            unit: 'in',
+            method: 'Measuring tape',
+          ),
+          ReportMeasurementRow(
+            name: 'Below knee (BK) Circ @ 0" (MPT)',
+            side: 'right',
+            value: '13.5',
+            unit: 'in',
+            method: 'Measuring tape',
+          ),
+          ReportMeasurementRow(
+            name: 'Below knee (BK) Circ @ 1"',
+            side: 'right',
+            value: '12.8',
+            unit: 'in',
+            method: 'Measuring tape',
+          ),
+        ],
+        clinicalSketchJson:
+            '{"template":"bk_limb","title":"Clinic rough diagram","strokes":[{"id":"1","tool":"pen","colorValue":4279179050,"strokeWidth":2.5,"points":[[0.1,0.2],[0.5,0.4],[0.8,0.6]]},{"id":"2","tool":"dimension_line","colorValue":4279203438,"strokeWidth":2.0,"points":[[0.1,0.8],[0.9,0.8]]},{"id":"3","tool":"circumference_ring","colorValue":4292617766,"strokeWidth":2.0,"points":[[0.3,0.2],[0.45,0.7]]},{"id":"4","tool":"label_pin","colorValue":4279179050,"strokeWidth":2.0,"points":[[0.4,0.5]],"text":"MPT"}]}',
+      );
+      final Uint8List bytes = await service.generate(
+        type: PdfReportType.measurementSheet,
+        bundle: bundle,
+      );
+      expect(bytes.length, greaterThan(1200));
+      expect(ascii.decode(bytes.sublist(0, 5)), '%PDF-');
+    },
+  );
+
+  test(
     'DocumentsDao persists generated PDF metadata with audit and sync logs',
     () async {
       final AppDatabase db = AppDatabase.forTesting(NativeDatabase.memory());

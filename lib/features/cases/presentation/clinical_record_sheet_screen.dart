@@ -546,6 +546,89 @@ class _ClinicalRecordSheetScreenState
     context.go('/cases/$id/$subRoute');
   }
 
+  Future<bool> _confirmLeaveIfDirty() async {
+    if (_dirtyEntries.isEmpty) return true;
+    final String? choice = await showDialog<String>(
+      context: context,
+      builder:
+          (BuildContext ctx) => AlertDialog(
+            title: const Text('Unsaved diagram values'),
+            content: Text(
+              'You have ${_dirtyEntries.length} unsaved measurement(s). '
+              'Save them offline before leaving?',
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop('cancel'),
+                child: const Text('Keep editing'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop('discard'),
+                child: const Text('Discard'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop('save'),
+                child: const Text('Save & leave'),
+              ),
+            ],
+          ),
+    );
+    if (choice == 'save') {
+      final String? savedId = await _saveRecord();
+      return savedId != null;
+    }
+    return choice == 'discard';
+  }
+
+  Future<void> _showMeasurementHistory(String measurementKey) async {
+    final String? measId = _existingMeasurementIds[measurementKey];
+    if (measId == null || !mounted) return;
+    final List<MeasurementRevision> revs =
+        await ref
+            .read(appDatabaseProvider)
+            .measurementsDao
+            .watchMeasurementRevisions(measId)
+            .first;
+    if (!mounted) return;
+    final DateFormat fmt = DateFormat('d MMM yyyy, HH:mm');
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder:
+          (BuildContext ctx) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Revision history',
+                    style: Theme.of(ctx).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 10),
+                  if (revs.isEmpty)
+                    const Text('Initial value recorded (no edits yet).')
+                  else
+                    ...revs.map(
+                      (MeasurementRevision r) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '${r.previousNumericValue ?? r.previousTextValue ?? '-'} -> '
+                          '${r.newNumericValue ?? r.newTextValue ?? '-'} ${r.unit} '
+                          '(${fmt.format(r.changedAt.toLocal())})'
+                          '${r.reason != null && r.reason!.isNotEmpty ? ' • ${r.reason}' : ''}',
+                          style: Theme.of(ctx).textTheme.bodySmall,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -574,820 +657,875 @@ class _ClinicalRecordSheetScreenState
                 const <Photograph>[]);
     final DateFormat fmt = DateFormat('d MMM, HH:mm');
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              _nameCtrl.text.trim().isEmpty
-                  ? 'New clinical record'
-                  : _nameCtrl.text.trim(),
-              style: theme.textTheme.titleLarge,
-            ),
-            Text(
-              _jobNumber != null
-                  ? '$_jobNumber • ${_patientNumber ?? ''}'
-                  : 'Single-page patient, diagram & case sheet',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontFeatures: AppTypography.tabularFigures,
+    return PopScope<Object?>(
+      canPop: _dirtyEntries.isEmpty,
+      onPopInvokedWithResult: (bool didPop, Object? _) async {
+        if (didPop) return;
+        final bool leave = await _confirmLeaveIfDirty();
+        if (leave && context.mounted) {
+          context.go('/dashboard');
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                _nameCtrl.text.trim().isEmpty
+                    ? 'New clinical record'
+                    : _nameCtrl.text.trim(),
+                style: theme.textTheme.titleLarge,
               ),
+              Text(
+                _jobNumber != null
+                    ? '$_jobNumber • ${_patientNumber ?? ''}'
+                    : 'Single-page patient, diagram & case sheet',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFeatures: AppTypography.tabularFigures,
+                ),
+              ),
+            ],
+          ),
+          leading: IconButton(
+            tooltip: 'Back to home',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () async {
+              final bool leave = await _confirmLeaveIfDirty();
+              if (leave && context.mounted) {
+                context.go('/dashboard');
+              }
+            },
+          ),
+          actions: <Widget>[
+            IconButton(
+              tooltip: 'Export PDF',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => unawaited(_openModule('reports')),
+            ),
+            IconButton(
+              tooltip: '3D Anatomy Studio',
+              icon: const Icon(Icons.accessibility_new_rounded),
+              onPressed: () => unawaited(_openModule('anatomy')),
             ),
           ],
         ),
-        leading: IconButton(
-          tooltip: 'Back to home',
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go('/dashboard'),
-        ),
-        actions: <Widget>[
-          IconButton(
-            tooltip: 'Export PDF',
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            onPressed: () => unawaited(_openModule('reports')),
-          ),
-          IconButton(
-            tooltip: '3D Anatomy Studio',
-            icon: const Icon(Icons.accessibility_new_rounded),
-            onPressed: () => unawaited(_openModule('anatomy')),
-          ),
-        ],
-      ),
-      body: Column(
-        children: <Widget>[
-          // Sticky jump chips matching long paper-sheet sections
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              border: Border(
-                bottom: BorderSide(color: theme.colorScheme.outline),
+        body: Column(
+          children: <Widget>[
+            // Sticky jump chips matching long paper-sheet sections
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                border: Border(
+                  bottom: BorderSide(color: theme.colorScheme.outline),
+                ),
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    _JumpChip('Patient & device', () => _jumpTo(_kPatient)),
+                    _JumpChip(
+                      'Diagrams (1" levels)',
+                      () => _jumpTo(_kDiagrams),
+                    ),
+                    _JumpChip('Sketchpad', () => _jumpTo(_kSketch)),
+                    _JumpChip('Notes', () => _jumpTo(_kNotes)),
+                    _JumpChip('History & ChatGPT', () => _jumpTo(_kHistory)),
+                    _JumpChip(
+                      'Photos (${photos.length})',
+                      () => _jumpTo(_kPhotos),
+                    ),
+                    _JumpChip('Fabrication', () => _jumpTo(_kFab)),
+                  ],
+                ),
               ),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: <Widget>[
-                  _JumpChip('Patient & device', () => _jumpTo(_kPatient)),
-                  _JumpChip('Diagrams (1" levels)', () => _jumpTo(_kDiagrams)),
-                  _JumpChip('Sketchpad', () => _jumpTo(_kSketch)),
-                  _JumpChip('Notes', () => _jumpTo(_kNotes)),
-                  _JumpChip('History & ChatGPT', () => _jumpTo(_kHistory)),
-                  _JumpChip(
-                    'Photos (${photos.length})',
-                    () => _jumpTo(_kPhotos),
-                  ),
-                  _JumpChip('Fabrication', () => _jumpTo(_kFab)),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              controller: _scrollCtrl,
-              padding: EdgeInsets.symmetric(
-                horizontal: isWide ? 24 : 14,
-                vertical: 16,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1020),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      // SECTION 1 — Unified Patient & Device (never separated!)
-                      KeyedSubtree(
-                        key: _kPatient,
-                        child: ClinicalCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'Patient & device',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              if (_allPatients.isNotEmpty &&
-                                  _activeCaseId == null) ...<Widget>[
-                                DropdownButtonFormField<String?>(
-                                  isExpanded: true,
-                                  initialValue: _existingPatientId,
-                                  decoration: const InputDecoration(
-                                    labelText:
-                                        'Existing patient (leave blank for new)',
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _scrollCtrl,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isWide ? 24 : 14,
+                  vertical: 16,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1020),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        // SECTION 1 — Unified Patient & Device (never separated!)
+                        KeyedSubtree(
+                          key: _kPatient,
+                          child: ClinicalCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Patient & device',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                  items: <DropdownMenuItem<String?>>[
-                                    const DropdownMenuItem<String?>(
-                                      value: null,
-                                      child: Text('+ New patient'),
-                                    ),
-                                    ..._allPatients.map(
-                                      (Patient p) => DropdownMenuItem<String?>(
-                                        value: p.id,
-                                        child: Text(
-                                          '${p.fullName} (${p.patientNumber})',
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  onChanged: (String? id) {
-                                    setState(() {
-                                      _existingPatientId = id;
-                                      if (id != null) {
-                                        final Patient match = _allPatients
-                                            .firstWhere((p) => p.id == id);
-                                        _loadedPatient = match;
-                                        _nameCtrl.text = match.fullName;
-                                        _phoneCtrl.text =
-                                            match.mobileNumber ?? '';
-                                        _allergyCtrl.text =
-                                            match.allergies ?? '';
-                                        _dob = match.dateOfBirth;
-                                        _heightCtrl.text =
-                                            match.heightCm == null
-                                                ? ''
-                                                : match.heightCm!
-                                                    .toStringAsFixed(1);
-                                        _weightCtrl.text =
-                                            match.weightKg == null
-                                                ? ''
-                                                : match.weightKg!
-                                                    .toStringAsFixed(1);
-                                        _sex = PatientSex.fromValue(match.sex);
-                                      } else {
-                                        _loadedPatient = null;
-                                        _dob = null;
-                                        _nameCtrl.clear();
-                                        _phoneCtrl.clear();
-                                        _allergyCtrl.clear();
-                                        _heightCtrl.clear();
-                                        _weightCtrl.clear();
-                                      }
-                                    });
-                                  },
                                 ),
                                 const SizedBox(height: 10),
-                              ],
-                              _responsiveFields(
-                                isWide: isWide,
-                                children: <({int flex, Widget child})>[
-                                  (
-                                    flex: 4,
-                                    child: TextField(
-                                      controller: _nameCtrl,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Patient full name *',
-                                        hintText: 'e.g. Rajesh Kumar',
-                                      ),
+                                if (_allPatients.isNotEmpty &&
+                                    _activeCaseId == null) ...<Widget>[
+                                  DropdownButtonFormField<String?>(
+                                    isExpanded: true,
+                                    initialValue: _existingPatientId,
+                                    decoration: const InputDecoration(
+                                      labelText:
+                                          'Existing patient (leave blank for new)',
                                     ),
-                                  ),
-                                  (
-                                    flex: 3,
-                                    child: TextField(
-                                      controller: _phoneCtrl,
-                                      keyboardType: TextInputType.phone,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Mobile number',
+                                    items: <DropdownMenuItem<String?>>[
+                                      const DropdownMenuItem<String?>(
+                                        value: null,
+                                        child: Text('+ New patient'),
                                       ),
-                                    ),
-                                  ),
-                                  (
-                                    flex: 2,
-                                    child: DropdownButtonFormField<PatientSex>(
-                                      isExpanded: true,
-                                      initialValue: _sex,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Sex',
-                                      ),
-                                      items:
-                                          PatientSex.values
-                                              .map(
-                                                (PatientSex s) =>
-                                                    DropdownMenuItem(
-                                                      value: s,
-                                                      child: Text(s.label),
-                                                    ),
-                                              )
-                                              .toList(),
-                                      onChanged:
-                                          (PatientSex? v) =>
-                                              setState(() => _sex = v),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: <Widget>[
-                                  SegmentedButton<String>(
-                                    segments: const <ButtonSegment<String>>[
-                                      ButtonSegment(
-                                        value: 'prosthetics',
-                                        label: Text('Prosthetics'),
-                                      ),
-                                      ButtonSegment(
-                                        value: 'orthotics',
-                                        label: Text('Orthotics'),
+                                      ..._allPatients.map(
+                                        (
+                                          Patient p,
+                                        ) => DropdownMenuItem<String?>(
+                                          value: p.id,
+                                          child: Text(
+                                            '${p.fullName} (${p.patientNumber})',
+                                          ),
+                                        ),
                                       ),
                                     ],
-                                    selected: <String>{_domain},
-                                    onSelectionChanged: (Set<String> s) {
+                                    onChanged: (String? id) {
                                       setState(() {
-                                        _domain = s.first;
-                                        _diagramFamily = DiagramFamily.fromCase(
-                                          domain: _domain,
-                                          anatomicalRegion: _region,
-                                        );
+                                        _existingPatientId = id;
+                                        if (id != null) {
+                                          final Patient match = _allPatients
+                                              .firstWhere((p) => p.id == id);
+                                          _loadedPatient = match;
+                                          _nameCtrl.text = match.fullName;
+                                          _phoneCtrl.text =
+                                              match.mobileNumber ?? '';
+                                          _allergyCtrl.text =
+                                              match.allergies ?? '';
+                                          _dob = match.dateOfBirth;
+                                          _heightCtrl.text =
+                                              match.heightCm == null
+                                                  ? ''
+                                                  : match.heightCm!
+                                                      .toStringAsFixed(1);
+                                          _weightCtrl.text =
+                                              match.weightKg == null
+                                                  ? ''
+                                                  : match.weightKg!
+                                                      .toStringAsFixed(1);
+                                          _sex = PatientSex.fromValue(
+                                            match.sex,
+                                          );
+                                        } else {
+                                          _loadedPatient = null;
+                                          _dob = null;
+                                          _nameCtrl.clear();
+                                          _phoneCtrl.clear();
+                                          _allergyCtrl.clear();
+                                          _heightCtrl.clear();
+                                          _weightCtrl.clear();
+                                        }
                                       });
                                     },
                                   ),
-                                  SegmentedButton<String>(
-                                    segments: const <ButtonSegment<String>>[
-                                      ButtonSegment(
-                                        value: 'right',
-                                        label: Text('Right'),
-                                      ),
-                                      ButtonSegment(
-                                        value: 'left',
-                                        label: Text('Left'),
-                                      ),
-                                      ButtonSegment(
-                                        value: 'bilateral',
-                                        label: Text('Bilateral'),
-                                      ),
-                                    ],
-                                    selected: <String>{_laterality},
-                                    onSelectionChanged:
-                                        (Set<String> s) => setState(
-                                          () => _laterality = s.first,
-                                        ),
-                                  ),
+                                  const SizedBox(height: 10),
                                 ],
-                              ),
-                              const SizedBox(height: 10),
-                              _responsiveFields(
-                                isWide: isWide,
-                                children: <({int flex, Widget child})>[
-                                  (
-                                    flex: 4,
-                                    child: DropdownButtonFormField<String?>(
-                                      isExpanded: true,
-                                      initialValue: _deviceId,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Device type',
+                                _responsiveFields(
+                                  isWide: isWide,
+                                  children: <({int flex, Widget child})>[
+                                    (
+                                      flex: 4,
+                                      child: TextField(
+                                        controller: _nameCtrl,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Patient full name *',
+                                          hintText: 'e.g. Rajesh Kumar',
+                                        ),
                                       ),
-                                      items:
-                                          filteredDevices
-                                              .map(
-                                                (Device d) =>
-                                                    DropdownMenuItem<String?>(
-                                                      value: d.id,
-                                                      child: Text(
-                                                        d.name,
-                                                        overflow:
-                                                            TextOverflow
-                                                                .ellipsis,
-                                                      ),
-                                                    ),
-                                              )
-                                              .toList(),
-                                      onChanged: (String? id) {
+                                    ),
+                                    (
+                                      flex: 3,
+                                      child: TextField(
+                                        controller: _phoneCtrl,
+                                        keyboardType: TextInputType.phone,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Mobile number',
+                                        ),
+                                      ),
+                                    ),
+                                    (
+                                      flex: 2,
+                                      child:
+                                          DropdownButtonFormField<PatientSex>(
+                                            isExpanded: true,
+                                            initialValue: _sex,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Sex',
+                                            ),
+                                            items:
+                                                PatientSex.values
+                                                    .map(
+                                                      (PatientSex s) =>
+                                                          DropdownMenuItem(
+                                                            value: s,
+                                                            child: Text(
+                                                              s.label,
+                                                            ),
+                                                          ),
+                                                    )
+                                                    .toList(),
+                                            onChanged:
+                                                (PatientSex? v) =>
+                                                    setState(() => _sex = v),
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 10,
+                                  children: <Widget>[
+                                    SegmentedButton<String>(
+                                      segments: const <ButtonSegment<String>>[
+                                        ButtonSegment(
+                                          value: 'prosthetics',
+                                          label: Text('Prosthetics'),
+                                        ),
+                                        ButtonSegment(
+                                          value: 'orthotics',
+                                          label: Text('Orthotics'),
+                                        ),
+                                      ],
+                                      selected: <String>{_domain},
+                                      onSelectionChanged: (Set<String> s) {
                                         setState(() {
-                                          _deviceId = id;
-                                          final Device? dev = filteredDevices
-                                              .cast<Device?>()
-                                              .firstWhere(
-                                                (d) => d?.id == id,
-                                                orElse: () => null,
-                                              );
-                                          if (dev != null) {
-                                            final DeviceCategory? cat =
-                                                _categoriesById[dev.categoryId];
-                                            if (cat != null) {
-                                              _region = cat.anatomicalRegion;
-                                            }
-                                          }
+                                          _domain = s.first;
                                           _diagramFamily =
                                               DiagramFamily.fromCase(
                                                 domain: _domain,
                                                 anatomicalRegion: _region,
-                                                deviceName: dev?.name,
                                               );
                                         });
                                       },
                                     ),
-                                  ),
-                                  (
-                                    flex: 2,
-                                    child: DropdownButtonFormField<CaseStatus>(
-                                      isExpanded: true,
-                                      initialValue: _status,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Stage / status',
-                                      ),
-                                      items:
-                                          CaseStatus.values
-                                              .map(
-                                                (CaseStatus st) =>
-                                                    DropdownMenuItem(
-                                                      value: st,
-                                                      child: Text(st.label),
-                                                    ),
-                                              )
-                                              .toList(),
-                                      onChanged: (CaseStatus? v) {
-                                        if (v != null) {
-                                          setState(() => _status = v);
-                                        }
-                                      },
+                                    SegmentedButton<String>(
+                                      segments: const <ButtonSegment<String>>[
+                                        ButtonSegment(
+                                          value: 'right',
+                                          label: Text('Right'),
+                                        ),
+                                        ButtonSegment(
+                                          value: 'left',
+                                          label: Text('Left'),
+                                        ),
+                                        ButtonSegment(
+                                          value: 'bilateral',
+                                          label: Text('Bilateral'),
+                                        ),
+                                      ],
+                                      selected: <String>{_laterality},
+                                      onSelectionChanged:
+                                          (Set<String> s) => setState(
+                                            () => _laterality = s.first,
+                                          ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              _responsiveFields(
-                                isWide: isWide,
-                                children: <({int flex, Widget child})>[
-                                  (
-                                    flex: 3,
-                                    child: TextField(
-                                      controller: _diagnosisCtrl,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Clinical diagnosis / cause',
-                                      ),
-                                    ),
-                                  ),
-                                  (
-                                    flex: 2,
-                                    child: TextField(
-                                      controller: _allergyCtrl,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Allergies / sensitivities',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                children: <Widget>[
-                                  FilterChip(
-                                    label: const Text('Data consent'),
-                                    selected: _consentData,
-                                    onSelected:
-                                        (v) => setState(() => _consentData = v),
-                                  ),
-                                  FilterChip(
-                                    label: const Text('Photo consent'),
-                                    selected: _consentPhoto,
-                                    onSelected:
-                                        (v) =>
-                                            setState(() => _consentPhoto = v),
-                                  ),
-                                  FilterChip(
-                                    label: const Text('AI consent'),
-                                    selected: _consentAi,
-                                    onSelected:
-                                        (v) => setState(() => _consentAi = v),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              ExpansionTile(
-                                tilePadding: EdgeInsets.zero,
-                                childrenPadding: const EdgeInsets.only(top: 6),
-                                title: Text(
-                                  'More patient details (DOB, height, weight)',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  ],
                                 ),
-                                children: <Widget>[
-                                  _responsiveFields(
-                                    isWide: isWide,
-                                    children: <({int flex, Widget child})>[
-                                      (
-                                        flex: 2,
-                                        child: OutlinedButton.icon(
-                                          onPressed: () async {
-                                            final DateTime now = DateTime.now();
-                                            final DateTime? picked =
-                                                await showDatePicker(
-                                                  context: context,
-                                                  initialDate:
-                                                      _dob ??
-                                                      DateTime(
-                                                        now.year - 35,
-                                                        1,
-                                                        1,
+                                const SizedBox(height: 10),
+                                _responsiveFields(
+                                  isWide: isWide,
+                                  children: <({int flex, Widget child})>[
+                                    (
+                                      flex: 4,
+                                      child: DropdownButtonFormField<String?>(
+                                        isExpanded: true,
+                                        initialValue: _deviceId,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Device type',
+                                        ),
+                                        items:
+                                            filteredDevices
+                                                .map(
+                                                  (Device d) =>
+                                                      DropdownMenuItem<String?>(
+                                                        value: d.id,
+                                                        child: Text(
+                                                          d.name,
+                                                          overflow:
+                                                              TextOverflow
+                                                                  .ellipsis,
+                                                        ),
                                                       ),
-                                                  firstDate: DateTime(1900),
-                                                  lastDate: now,
+                                                )
+                                                .toList(),
+                                        onChanged: (String? id) {
+                                          setState(() {
+                                            _deviceId = id;
+                                            final Device? dev = filteredDevices
+                                                .cast<Device?>()
+                                                .firstWhere(
+                                                  (d) => d?.id == id,
+                                                  orElse: () => null,
                                                 );
-                                            if (picked != null && mounted) {
-                                              setState(() => _dob = picked);
+                                            if (dev != null) {
+                                              final DeviceCategory? cat =
+                                                  _categoriesById[dev
+                                                      .categoryId];
+                                              if (cat != null) {
+                                                _region = cat.anatomicalRegion;
+                                              }
                                             }
-                                          },
-                                          icon: const Icon(
-                                            Icons.cake_outlined,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            _dob == null
-                                                ? 'Pick date of birth'
-                                                : DateFormat(
-                                                  'd MMM yyyy',
-                                                ).format(_dob!),
-                                          ),
-                                        ),
+                                            _diagramFamily =
+                                                DiagramFamily.fromCase(
+                                                  domain: _domain,
+                                                  anatomicalRegion: _region,
+                                                  deviceName: dev?.name,
+                                                );
+                                          });
+                                        },
                                       ),
-                                      (
-                                        flex: 1,
-                                        child: TextField(
-                                          controller: _heightCtrl,
-                                          keyboardType:
-                                              const TextInputType.numberWithOptions(
-                                                decimal: true,
-                                              ),
-                                          decoration: const InputDecoration(
-                                            labelText: 'Height (cm)',
-                                          ),
-                                        ),
-                                      ),
-                                      (
-                                        flex: 1,
-                                        child: TextField(
-                                          controller: _weightCtrl,
-                                          keyboardType:
-                                              const TextInputType.numberWithOptions(
-                                                decimal: true,
-                                              ),
-                                          decoration: const InputDecoration(
-                                            labelText: 'Weight (kg)',
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // SECTION 2 — Ottobock-style Interactive Measurement Diagrams (1" levels)
-                      KeyedSubtree(
-                        key: _kDiagrams,
-                        child: InteractiveMeasurementDiagrams(
-                          family: _diagramFamily,
-                          laterality: _laterality,
-                          valuesByKey: _diagramValuesMm,
-                          onFamilyChanged:
-                              (DiagramFamily fam) =>
-                                  setState(() => _diagramFamily = fam),
-                          onValueChanged: _onDiagramValueChanged,
-                        ),
-                      ),
-                      if (_diagramValuesMm.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 10),
-                        ClinicalCard(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                'Recorded measurements (${_diagramValuesMm.length})',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children:
-                                    _diagramValuesMm.entries.map((e) {
-                                      final List<String> parts = e.key.split(
-                                        '::',
-                                      );
-                                      final String sideTag =
-                                          parts.isNotEmpty
-                                              ? parts.first.toUpperCase()
-                                              : '';
-                                      final String label =
-                                          parts.length > 1 ? parts[1] : e.key;
-                                      final String inVal =
-                                          UnitConverter.formatValue(
-                                            UnitConverter.convert(
-                                              value: e.value,
-                                              fromUnit: 'mm',
-                                              toUnit: 'in',
+                                    ),
+                                    (
+                                      flex: 2,
+                                      child:
+                                          DropdownButtonFormField<CaseStatus>(
+                                            isExpanded: true,
+                                            initialValue: _status,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Stage / status',
                                             ),
-                                          );
-                                      return Chip(
-                                        visualDensity: VisualDensity.compact,
-                                        label: Text(
-                                          '$label ($sideTag): $inVal in',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                fontFeatures:
-                                                    AppTypography
-                                                        .tabularFigures,
-                                              ),
+                                            items:
+                                                CaseStatus.values
+                                                    .map(
+                                                      (CaseStatus st) =>
+                                                          DropdownMenuItem(
+                                                            value: st,
+                                                            child: Text(
+                                                              st.label,
+                                                            ),
+                                                          ),
+                                                    )
+                                                    .toList(),
+                                            onChanged: (CaseStatus? v) {
+                                              if (v != null) {
+                                                setState(() => _status = v);
+                                              }
+                                            },
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                _responsiveFields(
+                                  isWide: isWide,
+                                  children: <({int flex, Widget child})>[
+                                    (
+                                      flex: 3,
+                                      child: TextField(
+                                        controller: _diagnosisCtrl,
+                                        decoration: const InputDecoration(
+                                          labelText:
+                                              'Clinical diagnosis / cause',
                                         ),
-                                      );
-                                    }).toList(),
-                              ),
-                            ],
+                                      ),
+                                    ),
+                                    (
+                                      flex: 2,
+                                      child: TextField(
+                                        controller: _allergyCtrl,
+                                        decoration: const InputDecoration(
+                                          labelText:
+                                              'Allergies / sensitivities',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  children: <Widget>[
+                                    FilterChip(
+                                      label: const Text('Data consent'),
+                                      selected: _consentData,
+                                      onSelected:
+                                          (v) =>
+                                              setState(() => _consentData = v),
+                                    ),
+                                    FilterChip(
+                                      label: const Text('Photo consent'),
+                                      selected: _consentPhoto,
+                                      onSelected:
+                                          (v) =>
+                                              setState(() => _consentPhoto = v),
+                                    ),
+                                    FilterChip(
+                                      label: const Text('AI consent'),
+                                      selected: _consentAi,
+                                      onSelected:
+                                          (v) => setState(() => _consentAi = v),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                ExpansionTile(
+                                  tilePadding: EdgeInsets.zero,
+                                  childrenPadding: const EdgeInsets.only(
+                                    top: 6,
+                                  ),
+                                  title: Text(
+                                    'More patient details (DOB, height, weight)',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  children: <Widget>[
+                                    _responsiveFields(
+                                      isWide: isWide,
+                                      children: <({int flex, Widget child})>[
+                                        (
+                                          flex: 2,
+                                          child: OutlinedButton.icon(
+                                            onPressed: () async {
+                                              final DateTime now =
+                                                  DateTime.now();
+                                              final DateTime? picked =
+                                                  await showDatePicker(
+                                                    context: context,
+                                                    initialDate:
+                                                        _dob ??
+                                                        DateTime(
+                                                          now.year - 35,
+                                                          1,
+                                                          1,
+                                                        ),
+                                                    firstDate: DateTime(1900),
+                                                    lastDate: now,
+                                                  );
+                                              if (picked != null && mounted) {
+                                                setState(() => _dob = picked);
+                                              }
+                                            },
+                                            icon: const Icon(
+                                              Icons.cake_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              _dob == null
+                                                  ? 'Pick date of birth'
+                                                  : DateFormat(
+                                                    'd MMM yyyy',
+                                                  ).format(_dob!),
+                                            ),
+                                          ),
+                                        ),
+                                        (
+                                          flex: 1,
+                                          child: TextField(
+                                            controller: _heightCtrl,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            decoration: const InputDecoration(
+                                              labelText: 'Height (cm)',
+                                            ),
+                                          ),
+                                        ),
+                                        (
+                                          flex: 1,
+                                          child: TextField(
+                                            controller: _weightCtrl,
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            decoration: const InputDecoration(
+                                              labelText: 'Weight (kg)',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 16),
 
-                      // SECTION 3 — Freehand Clinic Paper Sketchpad
-                      KeyedSubtree(
-                        key: _kSketch,
-                        child: ClinicalSketchpadWidget(
-                          initialDoc: _sketchDoc,
-                          onSaveSketch:
-                              (ClinicalSketchDoc doc) =>
-                                  unawaited(_saveSketch(doc)),
+                        // SECTION 2 — Ottobock-style Interactive Measurement Diagrams (1" levels)
+                        KeyedSubtree(
+                          key: _kDiagrams,
+                          child: InteractiveMeasurementDiagrams(
+                            family: _diagramFamily,
+                            laterality: _laterality,
+                            valuesByKey: _diagramValuesMm,
+                            onFamilyChanged:
+                                (DiagramFamily fam) =>
+                                    setState(() => _diagramFamily = fam),
+                            onValueChanged: _onDiagramValueChanged,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
+                        if (_diagramValuesMm.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 10),
+                          ClinicalCard(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  'Recorded measurements (${_diagramValuesMm.length})',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children:
+                                      _diagramValuesMm.entries.map((e) {
+                                        final List<String> parts = e.key.split(
+                                          '::',
+                                        );
+                                        final String sideTag =
+                                            parts.isNotEmpty
+                                                ? parts.first.toUpperCase()
+                                                : '';
+                                        final String label =
+                                            parts.length > 1 ? parts[1] : e.key;
+                                        final String inVal =
+                                            UnitConverter.formatValue(
+                                              UnitConverter.convert(
+                                                value: e.value,
+                                                fromUnit: 'mm',
+                                                toUnit: 'in',
+                                              ),
+                                            );
+                                        return ActionChip(
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed:
+                                              _existingMeasurementIds
+                                                      .containsKey(e.key)
+                                                  ? () => unawaited(
+                                                    _showMeasurementHistory(
+                                                      e.key,
+                                                    ),
+                                                  )
+                                                  : null,
+                                          label: Text(
+                                            '$label ($sideTag): $inVal in',
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  fontFeatures:
+                                                      AppTypography
+                                                          .tabularFigures,
+                                                ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
 
-                      // SECTION 4 — Clinical Notes
-                      KeyedSubtree(
-                        key: _kNotes,
-                        child: ClinicalCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  Expanded(
-                                    child: Text(
-                                      'Assessment & clinical notes',
+                        // SECTION 3 — Freehand Clinic Paper Sketchpad
+                        KeyedSubtree(
+                          key: _kSketch,
+                          child: ClinicalSketchpadWidget(
+                            initialDoc: _sketchDoc,
+                            onSaveSketch:
+                                (ClinicalSketchDoc doc) =>
+                                    unawaited(_saveSketch(doc)),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // SECTION 4 — Clinical Notes
+                        KeyedSubtree(
+                          key: _kNotes,
+                          child: ClinicalCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Row(
+                                  children: <Widget>[
+                                    Expanded(
+                                      child: Text(
+                                        'Assessment & clinical notes',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed:
+                                          () => unawaited(
+                                            _openModule('clinical'),
+                                          ),
+                                      child: const Text('Full assessment'),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _noteCtrl,
+                                  maxLines: 3,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Add a quick clinical note',
+                                    hintText:
+                                        'Skin condition, bony prominences, alignment, socket fit...',
+                                  ),
+                                ),
+                                if (_notes.isNotEmpty) ...<Widget>[
+                                  const Divider(height: 20),
+                                  ..._notes
+                                      .take(4)
+                                      .map(
+                                        (ClinicalNote n) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 8,
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: <Widget>[
+                                              const Icon(
+                                                Icons.sticky_note_2_outlined,
+                                                size: 16,
+                                                color: AppColors.primaryLight,
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  '${n.body}  (${fmt.format(n.createdAt.toLocal())})',
+                                                  style:
+                                                      theme.textTheme.bodySmall,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // SECTION 5 — History & Bring Your Own ChatGPT (SIWC)
+                        KeyedSubtree(
+                          key: _kHistory,
+                          child: ClinicalCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                Text(
+                                  'Clinical history & ChatGPT (SIWC)',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _complaintCtrl,
+                                  maxLines: 2,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Chief complaint / history',
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FilledButton.tonalIcon(
+                                    onPressed:
+                                        () => unawaited(
+                                          _openModule('ai-interview'),
+                                        ),
+                                    icon: const Icon(
+                                      Icons.mic_none_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text(
+                                      'Continue with ChatGPT / AI Interview',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // SECTION 6 — Photos strip
+                        KeyedSubtree(
+                          key: _kPhotos,
+                          child: ClinicalCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  children: <Widget>[
+                                    Text(
+                                      'Clinical photos (${photos.length})',
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
                                             fontWeight: FontWeight.w700,
                                           ),
                                     ),
-                                  ),
-                                  TextButton(
-                                    onPressed:
-                                        () =>
-                                            unawaited(_openModule('clinical')),
-                                    child: const Text('Full assessment'),
+                                    FilledButton.tonalIcon(
+                                      onPressed:
+                                          () =>
+                                              unawaited(_openModule('photos')),
+                                      icon: const Icon(
+                                        Icons.photo_camera_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Camera / annotate'),
+                                    ),
+                                  ],
+                                ),
+                                if (photos.isNotEmpty) ...<Widget>[
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    height: 76,
+                                    child: ListView.separated(
+                                      scrollDirection: Axis.horizontal,
+                                      itemCount: photos.length,
+                                      separatorBuilder:
+                                          (_, _) => const SizedBox(width: 8),
+                                      itemBuilder: (
+                                        BuildContext context,
+                                        int i,
+                                      ) {
+                                        final Photograph p = photos[i];
+                                        final File? f =
+                                            p.localPath != null
+                                                ? File(p.localPath!)
+                                                : null;
+                                        return ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          child: SizedBox(
+                                            width: 76,
+                                            child:
+                                                f != null && f.existsSync()
+                                                    ? Image.file(
+                                                      f,
+                                                      fit: BoxFit.cover,
+                                                    )
+                                                    : ColoredBox(
+                                                      color:
+                                                          theme
+                                                              .colorScheme
+                                                              .surfaceContainerHighest,
+                                                      child: const Icon(
+                                                        Icons.image_outlined,
+                                                      ),
+                                                    ),
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: _noteCtrl,
-                                maxLines: 3,
-                                decoration: const InputDecoration(
-                                  labelText: 'Add a quick clinical note',
-                                  hintText:
-                                      'Skin condition, bony prominences, alignment, socket fit...',
-                                ),
-                              ),
-                              if (_notes.isNotEmpty) ...<Widget>[
-                                const Divider(height: 20),
-                                ..._notes
-                                    .take(4)
-                                    .map(
-                                      (ClinicalNote n) => Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 8,
-                                        ),
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: <Widget>[
-                                            const Icon(
-                                              Icons.sticky_note_2_outlined,
-                                              size: 16,
-                                              color: AppColors.primaryLight,
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                '${n.body}  (${fmt.format(n.createdAt.toLocal())})',
-                                                style:
-                                                    theme.textTheme.bodySmall,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
+                        const SizedBox(height: 16),
 
-                      // SECTION 5 — History & Bring Your Own ChatGPT (SIWC)
-                      KeyedSubtree(
-                        key: _kHistory,
-                        child: ClinicalCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Text(
-                                'Clinical history & ChatGPT (SIWC)',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: _complaintCtrl,
-                                maxLines: 2,
-                                decoration: const InputDecoration(
-                                  labelText: 'Chief complaint / history',
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: FilledButton.tonalIcon(
+                        // SECTION 7 — Fabrication, Fitting & PDF Export
+                        KeyedSubtree(
+                          key: _kFab,
+                          child: ClinicalCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              children: <Widget>[
+                                OutlinedButton.icon(
                                   onPressed:
-                                      () => unawaited(
-                                        _openModule('ai-interview'),
-                                      ),
+                                      () =>
+                                          unawaited(_openModule('fabrication')),
                                   icon: const Icon(
-                                    Icons.mic_none_rounded,
+                                    Icons.build_outlined,
                                     size: 18,
                                   ),
                                   label: const Text(
-                                    'Continue with ChatGPT / AI Interview',
+                                    'Casting, scan, fitting & delivery',
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // SECTION 6 — Photos strip
-                      KeyedSubtree(
-                        key: _kPhotos,
-                        child: ClinicalCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                alignment: WrapAlignment.spaceBetween,
-                                children: <Widget>[
-                                  Text(
-                                    'Clinical photos (${photos.length})',
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                OutlinedButton.icon(
+                                  onPressed:
+                                      () => unawaited(_openModule('reports')),
+                                  icon: const Icon(
+                                    Icons.picture_as_pdf_outlined,
+                                    size: 18,
                                   ),
-                                  FilledButton.tonalIcon(
-                                    onPressed:
-                                        () => unawaited(_openModule('photos')),
-                                    icon: const Icon(
-                                      Icons.photo_camera_outlined,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Camera / annotate'),
-                                  ),
-                                ],
-                              ),
-                              if (photos.isNotEmpty) ...<Widget>[
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  height: 76,
-                                  child: ListView.separated(
-                                    scrollDirection: Axis.horizontal,
-                                    itemCount: photos.length,
-                                    separatorBuilder:
-                                        (_, _) => const SizedBox(width: 8),
-                                    itemBuilder: (BuildContext context, int i) {
-                                      final Photograph p = photos[i];
-                                      final File? f =
-                                          p.localPath != null
-                                              ? File(p.localPath!)
-                                              : null;
-                                      return ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: SizedBox(
-                                          width: 76,
-                                          child:
-                                              f != null && f.existsSync()
-                                                  ? Image.file(
-                                                    f,
-                                                    fit: BoxFit.cover,
-                                                  )
-                                                  : ColoredBox(
-                                                    color:
-                                                        theme
-                                                            .colorScheme
-                                                            .surfaceContainerHighest,
-                                                    child: const Icon(
-                                                      Icons.image_outlined,
-                                                    ),
-                                                  ),
-                                        ),
-                                      );
-                                    },
-                                  ),
+                                  label: const Text('Export offline PDF'),
                                 ),
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // SECTION 7 — Fabrication, Fitting & PDF Export
-                      KeyedSubtree(
-                        key: _kFab,
-                        child: ClinicalCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: <Widget>[
-                              OutlinedButton.icon(
-                                onPressed:
-                                    () => unawaited(_openModule('fabrication')),
-                                icon: const Icon(
-                                  Icons.build_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'Casting, scan, fitting & delivery',
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed:
-                                    () => unawaited(_openModule('reports')),
-                                icon: const Icon(
-                                  Icons.picture_as_pdf_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Export offline PDF'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                    ],
+                        const SizedBox(height: 24),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(top: BorderSide(color: theme.colorScheme.outline)),
-          ),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  _dirtyEntries.isEmpty
-                      ? 'All changes saved locally'
-                      : '${_dirtyEntries.length} diagram value(s) ready to save',
-                  style: theme.textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(top: BorderSide(color: theme.colorScheme.outline)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    _dirtyEntries.isEmpty
+                        ? 'All changes saved locally'
+                        : '${_dirtyEntries.length} diagram value(s) ready to save',
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: _saving ? null : () => unawaited(_saveRecord()),
-                icon: const Icon(Icons.save_outlined, size: 18),
-                label: Text(_saving ? 'Saving...' : 'Save record'),
-              ),
-            ],
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: _saving ? null : () => unawaited(_saveRecord()),
+                  icon: const Icon(Icons.save_outlined, size: 18),
+                  label: Text(_saving ? 'Saving...' : 'Save record'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

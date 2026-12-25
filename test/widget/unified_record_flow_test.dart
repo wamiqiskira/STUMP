@@ -221,4 +221,83 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'shows unsaved guard dialog on Back and places quick P&O sketch stamp with 1 tap',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: <Override>[
+              appDatabaseProvider.overrideWithValue(db),
+              secureStorageServiceProvider.overrideWithValue(_MemStorage()),
+              connectivityStatusProvider.overrideWith(
+                (ref) => Stream<ConnectivityStatus>.value(
+                  ConnectivityStatus.offline,
+                ),
+              ),
+            ],
+            child: const PoClinicalStudioApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('New record').first);
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 180)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Patient full name *'),
+          'Guard Stamp Patient',
+        );
+
+        // Quick P&O stamp placement without typing dialog.
+        final Finder mptStamp = find.widgetWithText(ChoiceChip, 'MPT');
+        await tester.ensureVisible(mptStamp);
+        await tester.tap(mptStamp);
+        await tester.pumpAndSettle();
+
+        final Finder canvas = find.byKey(
+          const ValueKey<String>('clinical_sketch_canvas'),
+        );
+        await tester.ensureVisible(canvas);
+        await tester.tapAt(tester.getCenter(canvas));
+        await tester.pumpAndSettle();
+        expect(find.text('Save sketch (1 marks)'), findsOneWidget);
+
+        // Dirty diagram value triggers unsaved-changes confirmation on Back.
+        final Finder circ0 = find.descendant(
+          of: find.byKey(const ValueKey<String>('circ_pill_0')),
+          matching: find.byType(TextField),
+        );
+        await tester.ensureVisible(circ0);
+        await tester.enterText(circ0, '13.0');
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Back to home'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unsaved diagram values'), findsOneWidget);
+
+        await tester.tap(find.text('Save & leave'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 240)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Guard Stamp Patient'), findsOneWidget);
+        final List<Measurement> meas = await db.select(db.measurements).get();
+        expect(meas.length, 1);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    },
+  );
 }

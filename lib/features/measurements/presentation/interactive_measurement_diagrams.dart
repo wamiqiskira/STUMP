@@ -59,6 +59,7 @@ class _InteractiveMeasurementDiagramsState
 
   final Map<String, TextEditingController> _controllers =
       <String, TextEditingController>{};
+  final Map<String, FocusNode> _focusNodes = <String, FocusNode>{};
 
   @override
   void initState() {
@@ -86,7 +87,42 @@ class _InteractiveMeasurementDiagramsState
     for (final TextEditingController c in _controllers.values) {
       c.dispose();
     }
+    for (final FocusNode f in _focusNodes.values) {
+      f.dispose();
+    }
     super.dispose();
+  }
+
+  FocusNode _focusFor(String name, String side) {
+    final String k = _keyFor(name, side);
+    return _focusNodes.putIfAbsent(k, FocusNode.new);
+  }
+
+  void _handleCircCanvasTap(
+    Offset localPos,
+    double canvasWidth,
+    List<CircumferenceStationSpec> stations,
+    bool isLeft,
+  ) {
+    CircumferenceStationSpec? closest;
+    double bestDist = double.infinity;
+    for (final CircumferenceStationSpec st in stations) {
+      final double sx =
+          OttobockCircumferentialPainter.screenXFraction(
+            st,
+            isLeftSide: isLeft,
+          ) *
+          canvasWidth;
+      final double dist = (localPos.dx - sx).abs();
+      if (dist < bestDist) {
+        bestDist = dist;
+        closest = st;
+      }
+    }
+    if (closest != null && bestDist < 44) {
+      setState(() => _activeCircIndex = closest!.index);
+      _focusFor(closest.measurementName, _activeSide).requestFocus();
+    }
   }
 
   String _keyFor(String name, String side) => '${side.toLowerCase()}::$name';
@@ -389,20 +425,30 @@ class _InteractiveMeasurementDiagramsState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
                           RepaintBoundary(
-                            child: SizedBox(
-                              width: minWidth,
-                              height: 196,
-                              child: CustomPaint(
-                                key: const ValueKey<String>(
-                                  'ottobock_circ_canvas',
-                                ),
-                                painter: OttobockCircumferentialPainter(
-                                  family: widget.family,
-                                  stations: stations,
-                                  activeIndex: _activeCircIndex,
-                                  filledIndices: filledCirc,
-                                  isLeftSide: isLeft,
-                                  isDark: isDark,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapUp:
+                                  (TapUpDetails d) => _handleCircCanvasTap(
+                                    d.localPosition,
+                                    minWidth,
+                                    stations,
+                                    isLeft,
+                                  ),
+                              child: SizedBox(
+                                width: minWidth,
+                                height: 196,
+                                child: CustomPaint(
+                                  key: const ValueKey<String>(
+                                    'ottobock_circ_canvas',
+                                  ),
+                                  painter: OttobockCircumferentialPainter(
+                                    family: widget.family,
+                                    stations: stations,
+                                    activeIndex: _activeCircIndex,
+                                    filledIndices: filledCirc,
+                                    isLeftSide: isLeft,
+                                    isDark: isDark,
+                                  ),
                                 ),
                               ),
                             ),
@@ -441,6 +487,10 @@ class _InteractiveMeasurementDiagramsState
                                         unit: _unit,
                                         width: pillW,
                                         controller: _ctrlFor(
+                                          st.measurementName,
+                                          _activeSide,
+                                        ),
+                                        focusNode: _focusFor(
                                           st.measurementName,
                                           _activeSide,
                                         ),
@@ -689,12 +739,14 @@ class _DiagramPillInput extends StatelessWidget {
     required this.readOnly,
     required this.onFocusChange,
     required this.onChanged,
+    this.focusNode,
     this.width = 66,
   });
 
   final String label;
   final String unit;
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final bool isActive;
   final bool isFilled;
   final bool readOnly;
@@ -739,7 +791,9 @@ class _DiagramPillInput extends StatelessWidget {
             onFocusChange: onFocusChange,
             child: TextField(
               controller: controller,
+              focusNode: focusNode,
               readOnly: readOnly,
+              textInputAction: TextInputAction.next,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),

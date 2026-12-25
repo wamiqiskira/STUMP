@@ -41,6 +41,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _filter =
       'all'; // all | prosthetics | orthotics | active | fabrication | fitting | completed
+  bool _sortAlpha = false;
   bool _isSyncing = false;
 
   @override
@@ -70,25 +71,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   List<CaseListItem> _applyFilters(List<CaseListItem> all, String rawQuery) {
     final String q = rawQuery.trim().toLowerCase();
     return all.where((CaseListItem item) {
-      final c = item.clinicalCase;
-      final bool matchesFilter = switch (_filter) {
-        'prosthetics' => c.domain == 'prosthetics',
-        'orthotics' => c.domain == 'orthotics',
-        'active' => !CaseStatus.completedValues.contains(c.status),
-        'fabrication' => c.status == 'fabrication',
-        'fitting' => CaseStatus.awaitingFittingValues.contains(c.status),
-        'completed' => CaseStatus.completedValues.contains(c.status),
-        _ => true,
-      };
-      if (!matchesFilter) return false;
-      if (q.isEmpty) return true;
-      return item.patient.fullName.toLowerCase().contains(q) ||
-          item.patient.patientNumber.toLowerCase().contains(q) ||
-          (item.patient.mobileNumber?.toLowerCase().contains(q) ?? false) ||
-          c.jobNumber.toLowerCase().contains(q) ||
-          item.displayDevice.toLowerCase().contains(q) ||
-          (c.diagnosis?.toLowerCase().contains(q) ?? false);
-    }).toList();
+        final c = item.clinicalCase;
+        final bool matchesFilter = switch (_filter) {
+          'prosthetics' => c.domain == 'prosthetics',
+          'orthotics' => c.domain == 'orthotics',
+          'active' => !CaseStatus.completedValues.contains(c.status),
+          'fabrication' => c.status == 'fabrication',
+          'fitting' => CaseStatus.awaitingFittingValues.contains(c.status),
+          'completed' => CaseStatus.completedValues.contains(c.status),
+          _ => true,
+        };
+        if (!matchesFilter) return false;
+        if (q.isEmpty) return true;
+        return item.patient.fullName.toLowerCase().contains(q) ||
+            item.patient.patientNumber.toLowerCase().contains(q) ||
+            (item.patient.mobileNumber?.toLowerCase().contains(q) ?? false) ||
+            c.jobNumber.toLowerCase().contains(q) ||
+            item.displayDevice.toLowerCase().contains(q) ||
+            (c.diagnosis?.toLowerCase().contains(q) ?? false);
+      }).toList()
+      ..sort((CaseListItem a, CaseListItem b) {
+        if (_sortAlpha) {
+          return a.patient.fullName.toLowerCase().compareTo(
+            b.patient.fullName.toLowerCase(),
+          );
+        }
+        return b.clinicalCase.updatedAt.compareTo(a.clinicalCase.updatedAt);
+      });
   }
 
   @override
@@ -218,6 +227,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               onSelected: (_) => setState(() => _filter = id),
                             ),
                           ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ActionChip(
+                            avatar: Icon(
+                              _sortAlpha
+                                  ? Icons.sort_by_alpha_rounded
+                                  : Icons.schedule_rounded,
+                              size: 16,
+                            ),
+                            label: Text(_sortAlpha ? 'A-Z' : 'Recent'),
+                            onPressed:
+                                () => setState(() => _sortAlpha = !_sortAlpha),
+                          ),
+                        ),
                       ],
                     ),
                   ),

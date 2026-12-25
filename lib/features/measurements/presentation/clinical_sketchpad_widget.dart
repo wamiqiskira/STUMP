@@ -30,7 +30,17 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
   final List<List<SketchStroke>> _redoStack = <List<SketchStroke>>[];
   SketchTool _tool = SketchTool.pen;
   int _colorValue = 0xFF0F172A;
+  String? _armedStamp;
   SketchStroke? _activeStroke;
+
+  static const List<String> _quickStamps = <String>[
+    'MPT',
+    'Fib head',
+    'Distal',
+    'Pressure',
+    'Relief',
+    'Tender',
+  ];
 
   @override
   void initState() {
@@ -125,10 +135,12 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
       return;
     }
     if (_tool != SketchTool.labelPin) return;
-    final String? label = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => const _SketchLabelDialog(),
-    );
+    final String? label =
+        _armedStamp ??
+        await showDialog<String>(
+          context: context,
+          builder: (BuildContext ctx) => const _SketchLabelDialog(),
+        );
     if (label == null || label.trim().isEmpty || !mounted) return;
     setState(() {
       _pushHistory();
@@ -245,8 +257,16 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
               ...SketchTool.values.map(
                 (SketchTool t) => FilterChip(
                   label: Text(t.label),
-                  selected: _tool == t,
-                  onSelected: (_) => setState(() => _tool = t),
+                  selected: _tool == t && _armedStamp == null,
+                  onSelected:
+                      (_) => setState(() {
+                        _tool = t;
+                        if (t != SketchTool.labelPin) {
+                          _armedStamp = null;
+                        } else {
+                          _armedStamp = null;
+                        }
+                      }),
                 ),
               ),
               const SizedBox(width: 6),
@@ -275,6 +295,44 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
                   ),
                 ),
             ],
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Text(
+                    'Quick stamps:',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                ..._quickStamps.map(
+                  (String stamp) => Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(stamp),
+                      visualDensity: VisualDensity.compact,
+                      selected:
+                          _tool == SketchTool.labelPin && _armedStamp == stamp,
+                      onSelected: (bool selected) {
+                        setState(() {
+                          if (selected) {
+                            _tool = SketchTool.labelPin;
+                            _armedStamp = stamp;
+                          } else {
+                            _armedStamp = null;
+                          }
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           Container(

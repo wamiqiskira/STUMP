@@ -49,6 +49,7 @@ class CaseReportBundle {
     this.fabricationNotes = const <String>[],
     this.fittingNotes = const <String>[],
     this.deliveryNotes = const <String>[],
+    this.clinicalSketchJson,
   });
 
   final String clinicName;
@@ -72,6 +73,9 @@ class CaseReportBundle {
   final List<String> fabricationNotes;
   final List<String> fittingNotes;
   final List<String> deliveryNotes;
+
+  /// Optional JSON string from `ClinicalSketchDoc.toJsonString()`.
+  final String? clinicalSketchJson;
 }
 
 class ReportMeasurementRow {
