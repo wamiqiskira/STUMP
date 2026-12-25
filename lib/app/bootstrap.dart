@@ -23,6 +23,7 @@ Future<void> bootstrap() async {
   await db.dashboardDao.countTables();
   await db.patientsDao.ensureDefaultWorkspace();
   await db.casesDao.ensureDeviceCatalogSeeded();
+  await db.measurementsDao.ensureStarterTemplatesSeeded();
 
   runApp(
     UncontrolledProviderScope(

@@ -179,3 +179,79 @@ enum CasePriority {
     );
   }
 }
+
+/// All 14 supported measurement types in the universal engine (Part 8.1).
+enum MeasurementType {
+  circumference('circumference', 'Circumference', true),
+  linearLength('linear_length', 'Linear length', true),
+  jointToJoint('joint_to_joint', 'Joint-to-joint length', true),
+  landmarkToLandmark(
+    'landmark_to_landmark',
+    'Landmark-to-landmark distance',
+    true,
+  ),
+  apDiameter('ap_diameter', 'AP diameter', true),
+  mlDiameter('ml_diameter', 'ML diameter', true),
+  width('width', 'Width', true),
+  depth('depth', 'Depth', true),
+  angle('angle', 'Angle', true),
+  rangeOfMotion('range_of_motion', 'Range of motion', true),
+  manualNumeric('manual_numeric', 'Manual numerical entry', true),
+  qualitative('qualitative', 'Qualitative observation', false),
+  photoAnnotation('photo_annotation', 'Photo-based measurement', true),
+  landmark3d('landmark_3d', '3D landmark distance', true);
+
+  const MeasurementType(this.value, this.label, this.isNumeric);
+  final String value;
+  final String label;
+  final bool isNumeric;
+
+  static MeasurementType fromValue(String raw) {
+    return MeasurementType.values.firstWhere(
+      (m) => m.value == raw,
+      orElse: () => MeasurementType.manualNumeric,
+    );
+  }
+}
+
+/// All 8 clinical measurement methods (Part 8.4).
+enum MeasurementMethod {
+  measuringTape('measuring_tape', 'Measuring tape'),
+  slidingCalliper('sliding_calliper', 'Sliding calliper'),
+  spreadingCalliper('spreading_calliper', 'Spreading calliper'),
+  goniometer('goniometer', 'Goniometer'),
+  anthropometer('anthropometer', 'Anthropometer'),
+  manualEntry('manual_entry', 'Manual clinical entry'),
+  digitalImage('digital_image', 'Digital measurement from image'),
+  anatomical3d('anatomical_3d', '3D anatomical measurement');
+
+  const MeasurementMethod(this.value, this.label);
+  final String value;
+  final String label;
+
+  static MeasurementMethod fromValue(String raw) {
+    return MeasurementMethod.values.firstWhere(
+      (m) => m.value == raw,
+      orElse: () => MeasurementMethod.manualEntry,
+    );
+  }
+}
+
+/// Clinical governance review status for versioned templates (Part 9).
+enum TemplateReviewStatus {
+  draft('draft', 'DRAFT'),
+  inReview('in_review', 'In review'),
+  clinicallyReviewed('clinically_reviewed', 'Clinically reviewed'),
+  archived('archived', 'Archived');
+
+  const TemplateReviewStatus(this.value, this.label);
+  final String value;
+  final String label;
+
+  static TemplateReviewStatus fromValue(String raw) {
+    return TemplateReviewStatus.values.firstWhere(
+      (s) => s.value == raw,
+      orElse: () => TemplateReviewStatus.draft,
+    );
+  }
+}

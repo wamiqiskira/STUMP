@@ -355,14 +355,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _QuickActionTile(
         icon: Icons.straighten_rounded,
         label: 'Add measurements',
-        onTap:
-            () => _showModuleRoadmapSheet(
-              title: 'Universal Measurement Engine',
-              phase: 'Scheduled for Phase 4',
-              description:
-                  'Guided measurement entry, bilateral comparisons, unit conversions, '
-                  'and revision history will attach to patient cases in Phase 4.',
-            ),
+        onTap: () => context.go('/cases'),
       ),
       _QuickActionTile(
         icon: Icons.mic_none_rounded,

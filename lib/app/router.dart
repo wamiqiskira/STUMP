@@ -8,10 +8,12 @@ import '../features/cases/presentation/case_form_screen.dart';
 import '../features/cases/presentation/cases_screen.dart';
 import '../features/cases/presentation/device_library_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
+import '../features/measurements/presentation/measurement_session_screen.dart';
 import '../features/patients/presentation/patient_form_screen.dart';
 import '../features/patients/presentation/patient_profile_screen.dart';
 import '../features/patients/presentation/patients_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/templates/presentation/template_builder_screen.dart';
 import '../features/templates/presentation/templates_screen.dart';
 
 /// Top-level GoRouter with indexed state preservation across 5 primary sections.
@@ -120,6 +122,14 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                           return CaseFormScreen(caseId: caseId);
                         },
                       ),
+                      GoRoute(
+                        path: 'measurements',
+                        name: 'case_measurements',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          return MeasurementSessionScreen(caseId: caseId);
+                        },
+                      ),
                     ],
                   ),
                 ],
@@ -134,6 +144,24 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                 builder:
                     (BuildContext context, GoRouterState state) =>
                         const TemplatesScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'new',
+                    name: 'template_new',
+                    builder:
+                        (BuildContext context, GoRouterState state) =>
+                            const TemplateBuilderScreen(),
+                  ),
+                  GoRoute(
+                    path: ':templateId',
+                    name: 'template_edit',
+                    builder: (BuildContext context, GoRouterState state) {
+                      final String templateId =
+                          state.pathParameters['templateId']!;
+                      return TemplateBuilderScreen(templateId: templateId);
+                    },
+                  ),
+                ],
               ),
             ],
           ),

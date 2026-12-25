@@ -450,6 +450,22 @@ class CaseDetailScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: <Widget>[
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/measurements'),
+                            icon: const Icon(
+                              Icons.straighten_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Measurements'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                       if (isWide)
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,

@@ -2,6 +2,17 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.4.0-alpha] — 2026-12-25
+
+### Added (Phase 4 — Measurement Engine & Versioned Templates)
+- Added all 14 `MeasurementType`, 8 `MeasurementMethod`, and `TemplateReviewStatus` enums to `lib/core/constants/clinical_constants.dart`.
+- Added lossless `UnitConverter` (`lib/core/utilities/unit_converter.dart`) supporting `cm ↔ mm ↔ in`, `deg`, and qualitative text without silent clinical rounding.
+- Seeded all **25 starter measurement templates** (`lib/features/templates/data/starter_templates_seed.dart` — 7 prosthetic, 18 orthotic), every one explicitly labelled **`DRAFT`** as configurable example structures pending qualified P&O clinician review.
+- Added `MeasurementsDao` (`lib/database/daos/measurements_dao.dart`), `MeasurementRepository` / `DriftMeasurementRepository`, and Riverpod providers supporting immutable template versioning, canonical unit storage, independent Right/Left bilateral entries (never auto-copied), and append-only `measurement_revisions`.
+- Built `TemplatesScreen` (searchable/filterable library with `DRAFT` governance banner), `TemplateBuilderScreen` (create custom `DRAFT` templates, add/reorder/remove fields, publish immutable revisions, archive), and `MeasurementSessionScreen` (3-step guided setup → single-field entry with live canonical readout & soft range warnings → summary, bilateral comparison table, and revision history bottom sheet).
+- Wired routes (`/templates/new`, `/templates/:templateId`, `/cases/:caseId/measurements`), `CaseDetailScreen` Measurements button, and Dashboard quick action.
+- Added `test/unit/unit_converter_test.dart` (3 tests), `test/unit/measurements_repository_test.dart` (3 tests), and `test/widget/measurement_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.3.0-alpha] — 2026-12-25
 
 ### Added (Phase 3 — Cases & Device Classification Library)
