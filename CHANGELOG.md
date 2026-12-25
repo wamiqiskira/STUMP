@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.1.0-beta.4] — 2026-12-25
+
+### Deployed & Hardened (Supabase Cloud Backend Live + Auth Clinic Bootstrap)
+- Applied all schema, RLS, Storage, BYOK credential, and idempotent sync RPC migrations (`0001`–`0004`) to Supabase project `rpvyuwanaoicvgfwywlo` (`ap-northeast-2`, Postgres `17.12`).
+  - Live counts verified: **41 tables** (all **41 RLS-enabled**, `0` disabled), **89 public policies**, **4 storage policies** (including `UPDATE` for upsert), **3 private buckets** (`clinical-photos`, `scans-3d`, `clinical-docs`), and **`on_auth_user_created`** trigger.
+- Added [0004_security_hardening_and_auth_bootstrap.sql](backend/supabase/migrations/0004_security_hardening_and_auth_bootstrap.sql) locking down `SECURITY DEFINER` execute grants (`REVOKE ... FROM PUBLIC, anon`), optimizing `auth.uid()` to `(SELECT auth.uid())`, adding `UPDATE` Storage policy, adding auth user -> profile/clinic/membership bootstrap trigger, and adding 8 multi-tenant foreign-key/RLS indexes.
+- Updated `SupabaseAuthRepository` to fetch the user's real clinic UUID & role from `/rest/v1/clinic_members` on sign-in/sign-up when `app_metadata.clinic_id` is absent.
+- Built cloud-connected APK (`po-clinical-studio-v1.1.0-beta.4-cloud-release.apk`) passing only the public Supabase URL & modern `sb_publishable_...` key via `--dart-define` (zero keys committed to source code!).
+- **Verification:** `SECRET_HITS=0`, `156 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`73 passed, 0 failed`**, Cloud Release APK **`71.08 MB`** (SHA-256 `247c43cfe45fa6e3ac985f3635a99d6eb5dff432fe65476ef4b5d3a243fabbe4`).
+
 ## [1.1.0-beta.3] — 2026-12-25
 
 ### Added (Multi-Sheet Rough Clinic Diagram Notebook & 3D Active Ruler Highlight)

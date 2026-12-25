@@ -55,3 +55,6 @@ app.*.map.json
 *.sqlite-wal
 *.sqlite-shm
 *.db
+
+# Local untracked file kept outside version control
+KEYGEN FOR RSA SECURITY.JPG

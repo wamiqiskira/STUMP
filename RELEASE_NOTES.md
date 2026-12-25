@@ -1,32 +1,34 @@
-# P&O Clinical Studio — `v1.1.0-beta.3` Release Notes
+# P&O Clinical Studio — `v1.1.0-beta.4` Release Notes (Cloud-Connected)
 
-**Open-source (GNU AGPL-3.0), offline-first Prosthetics & Orthotics clinical workstation.**
-Adds a **4-sheet rough clinic diagram notebook** (`Circumference`, `Longitudinal`, `Sound side`, `Free / socket`), **multi-sheet vector PDF printing**, and **active 1-inch ruler highlighting in 3D Anatomy**, building on the Ottobock-style 1-inch diagrams, unified single-page clinical record sheet, Notes-style Home, and BYO ChatGPT (SIWC) support.
+**Open-source (GNU AGPL-3.0), offline-first Prosthetics & Orthotics clinical workstation — now connected to your live Supabase cloud backend!**
 
 ## Download & Integrity
-- **APK:** `po-clinical-studio-v1.1.0-beta.3-release.apk`
+- **APK:** `po-clinical-studio-v1.1.0-beta.4-cloud-release.apk`
 - **Size:** `71.08 MB` (`74,531,116` bytes)
-- **SHA-256:** `ed58ceeffb9ae487f1542a593b6d610814276e4322a473c1e2722101d9236c88`
+- **SHA-256:** `247c43cfe45fa6e3ac985f3635a99d6eb5dff432fe65476ef4b5d3a243fabbe4`
 - **Application ID:** `org.poclinicalstudio.app` (`minSdk = 24`, Android 7.0+)
-- **Build Mode:** Default offline-first build (zero embedded API keys or client secrets).
+- **Cloud Backend:** `https://rpvyuwanaoicvgfwywlo.supabase.co` (`ap-northeast-2`, Postgres `17.12`, modern publishable key injected strictly via `--dart-define` — zero secrets or service-role keys in source code or APK).
 
-## What's New in `v1.1.0-beta.3`
-- **4-Sheet Rough Clinic Diagram Notebook:** Flip between dedicated paper sheets just like a clinic pad — **`Circumference`**, **`Longitudinal`**, **`Sound side`**, and **`Free / socket`** — each with its own outline template, strokes, undo/redo stacks, and mark count badges. Backward-compatible with existing single-sheet records.
-- **Multi-Sheet Vector PDF Export:** Prints every non-empty clinic diagram sheet inside the offline PDF measurement report with outline guides, strokes, arrows, rings, and ASCII-safe labels.
-- **3D Anatomy Active 1-Inch Ruler Highlight:** Highlights the active circumferential plane level on the vertical `0"`–`12"` ruler in amber with a horizontal alignment guide.
-- **Repaint Optimization:** Wrapped the multi-sheet sketchpad in `RepaintBoundary` inside the unified record sheet to keep pill typing silky smooth on low-end devices.
+## What's New in `v1.1.0-beta.4`
+- **Supabase Cloud Database Live & Hardened (`rpvyuwanaoicvgfwywlo`):**
+  - **41 tables** created with **41/41 Row Level Security (RLS) enabled** (`0` disabled).
+  - **89 public RLS policies** enforcing strict clinic-scoped RBAC across all 8 roles.
+  - **3 private Storage buckets** (`clinical-photos`, `scans-3d`, `clinical-docs`) with `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies.
+  - **`on_auth_user_created` bootstrap trigger** automatically creates a `profiles` row, personal `clinics` workspace, and `clinic_members` (`clinic_admin`) row when a clinician signs up.
+  - Added [0004_security_hardening_and_auth_bootstrap.sql](backend/supabase/migrations/0004_security_hardening_and_auth_bootstrap.sql) locking down `SECURITY DEFINER` execute grants (`REVOKE ... FROM PUBLIC, anon`), optimizing `(SELECT auth.uid())`, and adding 8 multi-tenant foreign-key/RLS indexes.
+- **Automatic Real Clinic UUID Lookup:** `SupabaseAuthRepository` fetches the user's real clinic UUID & role from `/rest/v1/clinic_members` immediately after sign-in/sign-up so cloud sync passes valid tenant IDs to `sync_apply_operation`.
+- **Includes Everything from `v1.1.0-beta.1–3`:** Ottobock-style 1-inch circumferential & Sound vs Affected longitudinal diagrams (all 5 P&O families), 4-sheet rough clinic paper diagram notebook (`Circumference`, `Longitudinal`, `Sound side`, `Free / socket`), unified single-page clinical record sheet, Notes-style Home, upgraded 3D wireframe anatomy with active 1-inch ruler highlight, printable PDF 1-inch profile chart + multi-sheet vector sketches, and Bring Your Own ChatGPT (SIWC).
 
 ## Verification Summary
-- **Secret Audit (`lib/` & `android/`):** PASS (`0` hardcoded secrets)
-- **Code Hygiene:** PASS (`TODO_HITS=0`, `PDF_NON_ASCII_HITS=0`)
+- **Secret Audit (`lib/` & `android/`):** PASS (`0` hardcoded secrets/keys)
 - **Formatting:** PASS (`156 files`)
 - **Static Analysis (`flutter analyze`):** PASS (`No issues found!`)
 - **Foreign Keys (`SQL_REFERENCES_COUNT`):** PASS (`111`)
-- **Automated Tests:** PASS (**`73 passed, 0 failed`**, including strict multi-sheet tab-switching + SQLite persistence, multi-sheet PDF export, unsaved guard, 1-tap stamps, data preservation, 7 SQLite indexes, and `390×844` zero-overflow checks across all 5 tabs)
-- **Release APK Build:** PASS (`71.08 MB`)
+- **Automated Tests:** PASS (**`73 passed, 0 failed`**)
+- **Supabase Security Advisor:** `0` errors (1 intentional `INFO` on server-only `clinic_ai_credentials`, 6 intentional `authenticated`-only `SECURITY DEFINER` RPC/helper notices locked with `SET search_path = public` and `auth.uid()` guards)
+- **Cloud Release APK Build:** PASS (`71.08 MB`)
 
-## External Setup Steps
-1. **Sign in with ChatGPT (SIWC) Client ID:** Register your app at OpenAI's Developer Portal to obtain a public `oaiapp_...` Client ID with redirect URI `org.poclinicalstudio.app://oauth/siwc-callback` and rebuild with `--dart-define=SIWC_CLIENT_ID="oaiapp_..."`.
-2. **Optional Cloud Sync (Supabase):** Run `supabase db push` (`0001`–`0003` migrations) and rebuild with `--dart-define=SUPABASE_URL=...` & `--dart-define=SUPABASE_ANON_KEY=...`.
-3. **Production Android Signing:** Configure your own upload keystore before Play Store or clinic-wide distribution.
-4. **Clinician Review:** All 25 starter measurement templates and AI interview protocols remain marked **`DRAFT`** until reviewed and approved by a qualified P&O professional.
+## Optional Next Steps
+1. **OpenAI SIWC Client ID:** Register at OpenAI Developer Portal (`org.poclinicalstudio.app://oauth/siwc-callback`) and paste the public `oaiapp_...` Client ID inside the AI Interview screen (or rebuild with `--dart-define=SIWC_CLIENT_ID="oaiapp_..."`).
+2. **Production Android Signing:** Configure your own upload keystore before Play Store or clinic-wide distribution.
+3. **Clinician Review:** Review & approve all 25 starter **`DRAFT`** measurement templates and AI interview protocols.

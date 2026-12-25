@@ -143,7 +143,8 @@ class SupabaseAuthRepository implements AuthRepository {
             queryParameters: <String, String>{'grant_type': 'password'},
             data: <String, String>{'email': email.trim(), 'password': password},
           );
-      final AuthSession session = _parseAuthResponse(res.data ?? const {});
+      final AuthSession parsed = _parseAuthResponse(res.data ?? const {});
+      final AuthSession session = await _enrichClinicMembership(parsed);
       await _persist(session);
       return session;
     } on DioException catch (e) {
@@ -173,7 +174,8 @@ class SupabaseAuthRepository implements AuthRepository {
           'Account created. Check your email to confirm before signing in.',
         );
       }
-      final AuthSession session = _parseAuthResponse(data);
+      final AuthSession parsed = _parseAuthResponse(data);
+      final AuthSession session = await _enrichClinicMembership(parsed);
       await _persist(session);
       return session;
     } on DioException catch (e) {
@@ -269,6 +271,64 @@ class SupabaseAuthRepository implements AuthRepository {
       refreshToken: data['refresh_token'] as String?,
       expiresAt: DateTime.now().toUtc().add(Duration(seconds: expiresIn)),
     );
+  }
+
+  /// Looks up the authenticated user's real clinic UUID and role from
+  /// `public.clinic_members` (populated automatically by `on_auth_user_created`)
+  /// when `app_metadata.clinic_id` is absent in the JWT.
+  Future<AuthSession> _enrichClinicMembership(AuthSession base) async {
+    if (base.clinicId.isNotEmpty ||
+        base.accessToken == null ||
+        base.userId.isEmpty) {
+      return base;
+    }
+    try {
+      final Response<List<Object?>> res = await _dio.get<List<Object?>>(
+        '/rest/v1/clinic_members',
+        queryParameters: <String, String>{
+          'profile_id': 'eq.${base.userId}',
+          'is_active': 'eq.true',
+          'deleted_at': 'is.null',
+          'select': 'clinic_id,role,clinics(name)',
+          'limit': '1',
+        },
+        options: Options(
+          headers: <String, String>{
+            'Authorization': 'Bearer ${base.accessToken}',
+          },
+        ),
+      );
+      final List<Object?> rows = res.data ?? const <Object?>[];
+      if (rows.isNotEmpty && rows.first is Map<String, Object?>) {
+        final Map<String, Object?> row = rows.first! as Map<String, Object?>;
+        final String? clinicId = row['clinic_id'] as String?;
+        final String? rawRole = row['role'] as String?;
+        final Map<String, Object?>? clinicObj =
+            row['clinics'] as Map<String, Object?>?;
+        final String? clinicName = clinicObj?['name'] as String?;
+        final UserRole role = UserRole.values.firstWhere(
+          (UserRole r) => r.value == rawRole,
+          orElse: () => base.role,
+        );
+        if (clinicId != null && clinicId.isNotEmpty) {
+          return AuthSession(
+            userId: base.userId,
+            email: base.email,
+            fullName: base.fullName,
+            clinicId: clinicId,
+            clinicName: clinicName ?? base.clinicName,
+            role: role,
+            isOfflineLocalMode: false,
+            accessToken: base.accessToken,
+            refreshToken: base.refreshToken,
+            expiresAt: base.expiresAt,
+          );
+        }
+      }
+    } catch (_) {
+      // Safe fallback when offline or unit tests mock only GoTrue endpoints.
+    }
+    return base;
   }
 
   Future<void> _persist(AuthSession session) {
