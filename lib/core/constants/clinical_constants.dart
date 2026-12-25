@@ -1,0 +1,84 @@
+/// Primary P&O clinical domain categories.
+enum DeviceDomain {
+  prosthetics('prosthetics', 'Prosthetics'),
+  orthotics('orthotics', 'Orthotics');
+
+  const DeviceDomain(this.value, this.label);
+  final String value;
+  final String label;
+}
+
+/// Anatomical laterality applicable to cases, measurements, and landmarks.
+enum Laterality {
+  right('right', 'Right'),
+  left('left', 'Left'),
+  bilateral('bilateral', 'Bilateral'),
+  midline('midline', 'Midline'),
+  notApplicable('not_applicable', 'Not applicable');
+
+  const Laterality(this.value, this.label);
+  final String value;
+  final String label;
+}
+
+/// Configurable lifecycle statuses for clinical cases (Part 6.3).
+enum CaseStatus {
+  registered('registered', 'Registered'),
+  assessment('assessment', 'Assessment'),
+  measurementsPending('measurements_pending', 'Measurements pending'),
+  measurementsCompleted('measurements_completed', 'Measurements completed'),
+  castingScanning('casting_scanning', 'Casting / scanning'),
+  design('design', 'Design'),
+  fabrication('fabrication', 'Fabrication'),
+  trialFitting('trial_fitting', 'Trial fitting'),
+  modification('modification', 'Modification'),
+  delivered('delivered', 'Delivered'),
+  followUp('follow_up', 'Follow-up'),
+  closed('closed', 'Closed');
+
+  const CaseStatus(this.value, this.label);
+  final String value;
+  final String label;
+
+  static const Set<String> completedValues = <String>{'delivered', 'closed'};
+  static const Set<String> awaitingFittingValues = <String>{
+    'trial_fitting',
+    'modification',
+  };
+
+  static CaseStatus fromValue(String raw) {
+    return CaseStatus.values.firstWhere(
+      (s) => s.value == raw,
+      orElse: () => CaseStatus.registered,
+    );
+  }
+}
+
+/// Application RBAC roles enforced server-side (Part 19).
+enum UserRole {
+  platformAdmin('platform_admin', 'Platform administrator'),
+  clinicAdmin('clinic_admin', 'Clinic administrator'),
+  prosthetist('prosthetist', 'Prosthetist'),
+  orthotist('orthotist', 'Orthotist'),
+  technician('technician', 'Technician'),
+  student('student', 'Student'),
+  supervisor('supervisor', 'Supervisor'),
+  readOnly('read_only', 'Read-only user');
+
+  const UserRole(this.value, this.label);
+  final String value;
+  final String label;
+}
+
+/// Synchronization status values stored in `sync_operations`.
+enum SyncOperationState {
+  pending('pending', 'Pending'),
+  inProgress('in_progress', 'Syncing'),
+  synced('synced', 'Synced'),
+  failed('failed', 'Failed'),
+  conflict('conflict', 'Conflict');
+
+  const SyncOperationState(this.value, this.label);
+  final String value;
+  final String label;
+}
