@@ -598,10 +598,22 @@ class _MeasurementSessionScreenState
                                 ),
                               ),
                               if (field.landmarkCode != null)
-                                Chip(
-                                  label: Text(
-                                    'Landmark: ${field.landmarkCode}',
+                                ActionChip(
+                                  avatar: const Icon(
+                                    Icons.accessibility_new_rounded,
+                                    size: 16,
                                   ),
+                                  label: Text(
+                                    'View ${field.landmarkCode} in 3D',
+                                  ),
+                                  onPressed:
+                                      () => context.go(
+                                        '/cases/${c.id}/anatomy?landmark=${Uri.encodeComponent(field.landmarkCode!)}&model=${Uri.encodeComponent(tpl.template.anatomicalRegion == 'upper_limb'
+                                            ? 'upper_limb'
+                                            : tpl.template.anatomicalRegion == 'spine_trunk'
+                                            ? 'spine'
+                                            : 'lower_limb')}',
+                                      ),
                                 ),
                               if (field.patientPosition != null)
                                 Chip(label: Text(field.patientPosition!)),

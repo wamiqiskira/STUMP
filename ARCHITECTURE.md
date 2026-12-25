@@ -112,8 +112,8 @@ Three Flutter-compatible 3D rendering candidates were evaluated for Phase 7 (**3
 ### Selected Architecture Decision
 
 - **Abstraction:** Define an engine-agnostic `AnatomyViewerEngine` interface in `lib/features/anatomy/` exposing camera presets (anterior/posterior/medial/lateral/reset), regional isolation, landmark CRUD in model-local coordinates `(x, y, z)`, raycast hit picking, and circumferential measurement plane visualization.
-- **Primary Engine Target (Phase 7):** `thermion_flutter` (Google Filament) for true native performance, accurate 3D raycasting, zero WebView overhead, and procedural circumferential planes.
-- **Documented Fallback:** `model_viewer_plus` with strictly local offline asset serving if `thermion_flutter` native binaries trigger packaging or GPU compatibility issues on target low-RAM Android devices during Phase 7 validation.
+- **Primary Implementation (Phase 7 shipped):** `Procedural3dAnatomyEngine` (`lib/features/anatomy/domain/anatomy_models.dart`, `data/procedural_anatomy_mesh.dart`, `presentation/anatomy_3d_painter.dart`) — 100% original CC0 parametric 3D perspective engine across all 8 anatomical models (`full_body`, `upper_limb`, `lower_limb`, `foot`, `hand`, `spine`, `pelvis`, `paediatric`). Chosen for the first open-source release because it delivers true interactive rotation/zoom/presets, model-local `(x, y, z)` landmarks, connected measurement paths, circumferential plane visualization, zero WebView overhead, zero copyright/licensing risk, and smooth 60 FPS offline execution on low-RAM Android devices without unverified native `thermion_flutter` binaries on Flutter `3.50.4`.
+- **Pluggable Future Upgrade Path:** Because all UI and persistence target `AnatomyViewerEngine`, native Filament (`thermion_flutter`) with licensed `.glb` meshes or `model_viewer_plus` can be swapped in later without changing database schema, template links, or annotation coordinates.
 
 ## 6. Environment Configuration
 

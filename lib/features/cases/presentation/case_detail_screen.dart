@@ -481,6 +481,15 @@ class CaseDetailScreen extends ConsumerWidget {
                             ),
                             label: const Text('Photos'),
                           ),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/anatomy'),
+                            icon: const Icon(
+                              Icons.accessibility_new_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('3D Anatomy'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),

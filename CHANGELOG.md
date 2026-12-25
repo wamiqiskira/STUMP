@@ -2,6 +2,17 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.7.0-alpha] — 2026-12-25
+
+### Added (Phase 7 — Interactive 3D Anatomy Studio)
+- Implemented `AnatomyViewerEngine` abstraction and `Procedural3dAnatomyEngine` (`lib/features/anatomy/domain/anatomy_models.dart`, `data/procedural_anatomy_mesh.dart`, `presentation/anatomy_3d_painter.dart`) delivering 100% original CC0 parametric 3D perspective rendering across all **8 required anatomical models** (`full_body`, `upper_limb`, `lower_limb`, `foot`, `hand`, `spine`, `pelvis`, `paediatric`) offline with zero WebView overhead.
+- Documented the Phase 7 3D rendering selection and future Filament/`thermion_flutter` upgrade path in `ARCHITECTURE.md` Section 5.
+- Seeded standardized CC0 anatomical landmarks (`anatomical_landmarks_seed.dart`) linked directly to starter measurement template `landmarkCode`s (`MPT`, `FIB_HEAD`, `ISCH_TUB`, `FEM_COND_ML`, `CALF_MAX`, `DIST_RES_LIMB`, `MED_MAL`, `ANKLE_JT`, `ACROMION`, `LAT_EPIC`, `PROX_THIGH`, etc.).
+- Added `AnatomyDao` (`lib/database/daos/anatomy_dao.dart`) registered in `AppDatabase`, `AnatomyRepository`, and Riverpod providers supporting custom model-local `(x, y, z)` landmarks (create/rename/soft-delete), connected 3D line/path annotations, and circumferential measurement plane visualization with explicit manual-measurement authority disclaimer.
+- Built `AnatomyStudioScreen` (`/cases/:caseId/anatomy?landmark=...&model=...`) with camera presets (`Anterior`, `Posterior`, `Medial`, `Lateral`, `Reset`), side isolation, zoom/pan/rotate gestures, landmark toggle, and circumferential plane slider.
+- Wired `"3D Anatomy"` button on `CaseDetailScreen` and `"View <CODE> in 3D"` landmark jump chips on `MeasurementSessionScreen`.
+- Added `test/unit/anatomy_repository_test.dart` (3 tests) and `test/widget/anatomy_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.6.0-alpha] — 2026-12-25
 
 ### Added (Phase 6 — Photography & Vector Annotation)

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/widgets/responsive_scaffold.dart';
+import '../features/anatomy/presentation/anatomy_studio_screen.dart';
 import '../features/cases/presentation/case_detail_screen.dart';
 import '../features/cases/presentation/case_form_screen.dart';
 import '../features/cases/presentation/cases_screen.dart';
@@ -139,6 +140,22 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                         builder: (BuildContext context, GoRouterState state) {
                           final String caseId = state.pathParameters['caseId']!;
                           return ClinicalWorkspaceScreen(caseId: caseId);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'anatomy',
+                        name: 'case_anatomy',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          final String? landmark =
+                              state.uri.queryParameters['landmark'];
+                          final String? model =
+                              state.uri.queryParameters['model'];
+                          return AnatomyStudioScreen(
+                            caseId: caseId,
+                            highlightLandmarkCode: landmark,
+                            initialModelId: model,
+                          );
                         },
                       ),
                       GoRoute(
