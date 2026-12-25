@@ -56,5 +56,12 @@ app.*.map.json
 *.sqlite-shm
 *.db
 
+# Android release signing keystores and credentials (never commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+android/key.properties
+
 # Local untracked file kept outside version control
 KEYGEN FOR RSA SECURITY.JPG

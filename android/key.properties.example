@@ -1,0 +1,15 @@
+# Copy this file to `android/key.properties` and fill in your real upload keystore values.
+# NEVER commit `android/key.properties`, `*.jks`, or `*.keystore` to Git.
+#
+# Generate a fresh RSA 2048-bit upload keystore (valid ~27 years) with:
+#   keytool -genkey -v -keystore E:/dev/keys/po-clinical-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# On macOS/Linux:
+#   keytool -genkey -v -keystore ~/keys/po-clinical-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# Back up your .jks file and passwords securely offline.
+
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyPassword=CHANGE_ME_KEY_PASSWORD
+keyAlias=upload
+storeFile=E:/dev/keys/po-clinical-upload.jks
