@@ -4,12 +4,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:po_clinical_studio/app/app.dart';
 import 'package:po_clinical_studio/core/services/connectivity_service.dart';
+import 'package:po_clinical_studio/core/services/secure_storage_service.dart';
 import 'package:po_clinical_studio/database/database.dart';
 import 'package:po_clinical_studio/database/database_provider.dart';
+import 'package:po_clinical_studio/features/authentication/presentation/auth_providers.dart';
 import 'package:po_clinical_studio/features/cases/data/case_repository.dart';
 import 'package:po_clinical_studio/features/cases/domain/case_form_data.dart';
 import 'package:po_clinical_studio/features/patients/data/patient_repository.dart';
 import 'package:po_clinical_studio/features/patients/domain/patient_form_data.dart';
+
+class _MemStorage extends SecureStorageService {
+  final Map<String, String> data = <String, String>{};
+
+  @override
+  Future<void> write({required String key, required String value}) async =>
+      data[key] = value;
+
+  @override
+  Future<String?> read({required String key}) async => data[key];
+
+  @override
+  Future<void> delete({required String key}) async => data.remove(key);
+}
 
 void main() {
   late AppDatabase db;
@@ -25,7 +41,7 @@ void main() {
   });
 
   testWidgets(
-    'runs offline AI interview flow, saves pending transcript, and enforces review gate',
+    'runs offline AI interview flow with SIWC card, saves pending transcript, and enforces review gate',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -53,6 +69,7 @@ void main() {
           ProviderScope(
             overrides: <Override>[
               appDatabaseProvider.overrideWithValue(db),
+              secureStorageServiceProvider.overrideWithValue(_MemStorage()),
               connectivityStatusProvider.overrideWith(
                 (ref) => Stream<ConnectivityStatus>.value(
                   ConnectivityStatus.offline,
@@ -71,12 +88,15 @@ void main() {
         await tester.tap(find.text('AI Interview'));
         await tester.pumpAndSettle();
 
-        // Separate AI consent warning shown
+        // SIWC BYO ChatGPT card & separate AI consent warning shown
+        expect(find.text('Bring Your Own ChatGPT (SIWC)'), findsOneWidget);
+        expect(find.text('Continue with ChatGPT'), findsOneWidget);
         expect(
           find.textContaining('AI processing consent is NOT recorded'),
           findsOneWidget,
         );
 
+        await tester.ensureVisible(find.text('Start AI Interview'));
         await tester.tap(find.text('Start AI Interview'));
         await tester.pump();
         await tester.runAsync(
@@ -84,13 +104,16 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 100));
 
+        final Finder input = find.widgetWithText(
+          TextField,
+          'Enter transcript segment / clinician dictation',
+        );
+        await tester.ensureVisible(input);
         await tester.enterText(
-          find.widgetWithText(
-            TextField,
-            'Enter transcript segment / clinician dictation',
-          ),
+          input,
           'Patient reports ankle drop since 6 months.',
         );
+        await tester.ensureVisible(find.text('Add as patient'));
         await tester.tap(find.text('Add as patient'));
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 120)),
@@ -102,6 +125,7 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.ensureVisible(find.text('Stop & extract draft'));
         await tester.tap(find.text('Stop & extract draft'));
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 120)),

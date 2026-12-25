@@ -1,7 +1,9 @@
-// P&O Clinical Studio — Secure AI Gateway (Supabase Edge Function, Deno)
-// Keeps permanent OpenAI API keys strictly server-side (Shared Pool or clinic BYOK).
-// Enforces JWT verification, credit checks, rate limiting, strict clinical safety,
-// and separate modality cost accounting (`ai_usage` + `ai_transactions`).
+// P&O Clinical Studio — OPTIONAL Self-Hosted AI Gateway (Supabase Edge Function, Deno)
+// NOTE: Default AI mode in P&O Clinical Studio is Bring Your Own ChatGPT via
+// Sign in with ChatGPT (SIWC) OAuth 2.0 + PKCE (`chatgpt.tokens.use.direct`) calling
+// OpenAI's Responses API (`/v1/responses`) directly with the clinician's own token.
+// This optional Edge Function is retained solely for clinics that choose to self-host
+// a centralized OpenAI API key proxy instead of SIWC token sharing.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 

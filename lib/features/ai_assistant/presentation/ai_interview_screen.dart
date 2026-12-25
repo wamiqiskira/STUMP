@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/services/app_providers.dart';
 import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/clinical_card.dart';
 import '../../../core/widgets/clinical_empty_state.dart';
@@ -13,12 +15,12 @@ import '../../../database/daos/cases_dao.dart';
 import '../../../database/database.dart';
 import '../../../database/database_provider.dart';
 import '../../../shared/themes/app_colors.dart';
-import '../../../shared/themes/app_typography.dart';
 import '../../authentication/domain/auth_models.dart';
 import '../../authentication/presentation/auth_providers.dart';
 import '../../cases/presentation/case_providers.dart';
 import '../data/ai_gateway_service.dart';
 import '../data/ai_interview_protocols.dart';
+import '../data/siwc_auth_service.dart';
 import '../domain/ai_models.dart';
 import 'ai_providers.dart';
 
@@ -100,12 +102,17 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
     });
     try {
       final db = ref.read(appDatabaseProvider);
-      await db.aiDao.ensureLocalWallet(caseItem.clinicalCase.clinicId);
+      final SiwcSession? siwc = ref.read(siwcSessionProvider).valueOrNull;
+      final String providerMode =
+          (siwc != null && siwc.hasTokenSharingScope)
+              ? 'chatgpt_siwc'
+              : 'offline_pending';
       final AiSession session = await db.aiDao.startSessionAtomic(
         caseId: caseItem.clinicalCase.id,
         patientId: caseItem.patient.id,
         mode: _mode,
         language: _language,
+        providerMode: providerMode,
       );
       if (mounted) {
         setState(() {
@@ -138,6 +145,76 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
           isPendingUpload: offline,
         );
     _inputCtrl.clear();
+  }
+
+  Future<void> _connectChatGpt() async {
+    final env = ref.read(environmentConfigProvider);
+    final SiwcAuthService siwcService = ref.read(siwcAuthServiceProvider);
+    final String? savedClientId = await siwcService.readSavedClientId();
+    if (!mounted) return;
+
+    final String initialClientId =
+        env.hasSiwcClient ? env.siwcClientId : (savedClientId ?? '');
+
+    final String? clientId = await showDialog<String>(
+      context: context,
+      builder:
+          (BuildContext ctx) => _SiwcClientIdDialog(
+            initialClientId: initialClientId,
+            redirectUri: env.siwcRedirectUri,
+          ),
+    );
+    if (clientId == null || clientId.trim().isEmpty || !mounted) return;
+
+    late final SiwcPendingAuth pending;
+    try {
+      pending = siwcService.beginAuthorization(
+        clientId: clientId,
+        redirectUri: env.siwcRedirectUri,
+      );
+    } catch (e) {
+      if (mounted) setState(() => _statusMessage = e.toString());
+      return;
+    }
+
+    await launchUrl(
+      pending.authorizationUri,
+      mode: LaunchMode.inAppBrowserView,
+    );
+    if (!mounted) return;
+
+    final String? callbackInput = await showDialog<String>(
+      context: context,
+      builder:
+          (BuildContext ctx) =>
+              _SiwcCallbackDialog(authUrl: pending.authorizationUri.toString()),
+    );
+    if (callbackInput == null || callbackInput.trim().isEmpty || !mounted) {
+      return;
+    }
+
+    final parsed = SiwcAuthService.parseCallbackInput(callbackInput);
+    final String returnedState = parsed.state ?? pending.state;
+    try {
+      await ref
+          .read(siwcSessionProvider.notifier)
+          .completeAuthorization(
+            pending: pending,
+            code: parsed.code,
+            returnedState: returnedState,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Connected Sign in with ChatGPT (BYO token sharing active).',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _statusMessage = e.toString());
+    }
   }
 
   Future<void> _requestExtraction(CaseListItem caseItem) async {
@@ -281,10 +358,10 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
           domain: caseItem.clinicalCase.domain,
           deviceSnapshot: caseItem.displayDevice,
         );
-        final AiWallet? wallet =
-            ref
-                .watch(clinicAiWalletProvider(caseItem.clinicalCase.clinicId))
-                .valueOrNull;
+        final SiwcSession? siwcSession =
+            ref.watch(siwcSessionProvider).valueOrNull;
+        final bool isSiwcReady =
+            siwcSession != null && siwcSession.hasTokenSharingScope;
 
         return Scaffold(
           appBar: AppBar(
@@ -303,22 +380,6 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
               icon: const Icon(Icons.arrow_back_rounded),
               onPressed: () => context.go('/cases/${widget.caseId}'),
             ),
-            actions: <Widget>[
-              if (wallet != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 14),
-                  child: Center(
-                    child: Chip(
-                      label: Text(
-                        '${wallet.balanceCredits.toStringAsFixed(1)} cr',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontFeatures: AppTypography.tabularFigures,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
           ),
           body: SafeArea(
             top: false,
@@ -330,6 +391,82 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
+                      // Bring Your Own ChatGPT (SIWC) Token Sharing card
+                      ClinicalCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Icon(
+                                  isSiwcReady
+                                      ? Icons.verified_user_outlined
+                                      : Icons.account_circle_outlined,
+                                  color:
+                                      isSiwcReady
+                                          ? AppColors.statusSuccess
+                                          : theme.colorScheme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Bring Your Own ChatGPT (SIWC)',
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                                if (isSiwcReady)
+                                  const Chip(
+                                    label: Text('chatgpt.tokens.use.direct'),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              isSiwcReady
+                                  ? 'Connected as ${siwcSession.email ?? siwcSession.displayName ?? 'ChatGPT user'}. '
+                                      'AI history extraction uses your own ChatGPT plan allowance via OAuth PKCE.'
+                                  : 'No native OpenAI model key is used. Sign in with your own ChatGPT Plus/Pro '
+                                      'account via OAuth 2.0 + PKCE for token sharing. P&O Clinical Studio never '
+                                      'accesses your personal ChatGPT chat history.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: <Widget>[
+                                if (!isSiwcReady)
+                                  FilledButton.tonalIcon(
+                                    onPressed:
+                                        () => unawaited(_connectChatGpt()),
+                                    icon: const Icon(
+                                      Icons.login_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Continue with ChatGPT'),
+                                  )
+                                else
+                                  OutlinedButton.icon(
+                                    onPressed:
+                                        () => unawaited(
+                                          ref
+                                              .read(
+                                                siwcSessionProvider.notifier,
+                                              )
+                                              .disconnect(),
+                                        ),
+                                    icon: const Icon(
+                                      Icons.link_off_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Disconnect ChatGPT'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       // Separate AI consent warning
                       FutureBuilder<PatientConsent?>(
                         future: ref
@@ -759,6 +896,139 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
           ),
         );
       },
+    );
+  }
+}
+
+class _SiwcClientIdDialog extends StatefulWidget {
+  const _SiwcClientIdDialog({
+    required this.initialClientId,
+    required this.redirectUri,
+  });
+
+  final String initialClientId;
+  final String redirectUri;
+
+  @override
+  State<_SiwcClientIdDialog> createState() => _SiwcClientIdDialogState();
+}
+
+class _SiwcClientIdDialogState extends State<_SiwcClientIdDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialClientId);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Sign in with ChatGPT (SIWC)'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'Enter your public OpenAI SIWC Client ID (oaiapp_...). '
+              'No client secret or API key is used. Registered redirect URI:\n'
+              '${widget.redirectUri}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctrl,
+              decoration: const InputDecoration(
+                labelText: 'OpenAI SIWC Client ID',
+                hintText: 'oaiapp_...',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_ctrl.text.trim().isEmpty) return;
+            Navigator.of(context).pop(_ctrl.text.trim());
+          },
+          child: const Text('Open browser'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SiwcCallbackDialog extends StatefulWidget {
+  const _SiwcCallbackDialog({required this.authUrl});
+
+  final String authUrl;
+
+  @override
+  State<_SiwcCallbackDialog> createState() => _SiwcCallbackDialogState();
+}
+
+class _SiwcCallbackDialogState extends State<_SiwcCallbackDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Complete ChatGPT sign-in'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              'After approving token sharing (chatgpt.tokens.use.direct) in the browser, '
+              'paste the redirected callback URL (or authorization code) below.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _ctrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Callback URL or authorization code',
+                hintText:
+                    'org.poclinicalstudio.app://oauth/siwc-callback?code=...',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_ctrl.text.trim().isEmpty) return;
+            Navigator.of(context).pop(_ctrl.text.trim());
+          },
+          child: const Text('Verify & connect'),
+        ),
+      ],
     );
   }
 }

@@ -21,14 +21,22 @@ enum AppEnvironment {
 
 /// Non-secret runtime configuration supplied at build time via `--dart-define`.
 ///
-/// Permanent AI provider secrets (e.g. OpenAI API keys) must NEVER be added here.
+/// Permanent AI provider secrets (e.g. OpenAI API keys or client secrets) must
+/// NEVER be added here. AI clinical history uses Bring Your Own ChatGPT via
+/// Sign in with ChatGPT (SIWC) OAuth 2.0 + PKCE (`oaiapp_` public client ID).
 @immutable
 class EnvironmentConfig {
   const EnvironmentConfig({
     required this.environment,
     required this.supabaseUrl,
     required this.supabaseAnonKey,
+    this.siwcClientId = '',
+    this.siwcRedirectUri = defaultSiwcRedirectUri,
+    this.siwcModel = 'gpt-4o-mini',
   });
+
+  static const String defaultSiwcRedirectUri =
+      'org.poclinicalstudio.app://oauth/siwc-callback';
 
   factory EnvironmentConfig.fromDartDefines() {
     const String env = String.fromEnvironment('APP_ENV', defaultValue: 'dev');
@@ -37,18 +45,39 @@ class EnvironmentConfig {
       'SUPABASE_ANON_KEY',
       defaultValue: '',
     );
+    const String siwcId = String.fromEnvironment(
+      'SIWC_CLIENT_ID',
+      defaultValue: '',
+    );
+    const String siwcRedirect = String.fromEnvironment(
+      'SIWC_REDIRECT_URI',
+      defaultValue: defaultSiwcRedirectUri,
+    );
+    const String siwcModel = String.fromEnvironment(
+      'SIWC_MODEL',
+      defaultValue: 'gpt-4o-mini',
+    );
     return EnvironmentConfig(
       environment: AppEnvironment.parse(env),
       supabaseUrl: url.trim(),
       supabaseAnonKey: anonKey.trim(),
+      siwcClientId: siwcId.trim(),
+      siwcRedirectUri: siwcRedirect.trim(),
+      siwcModel: siwcModel.trim(),
     );
   }
 
   final AppEnvironment environment;
   final String supabaseUrl;
   final String supabaseAnonKey;
+  final String siwcClientId;
+  final String siwcRedirectUri;
+  final String siwcModel;
 
   /// True only when a cloud backend URL and public anon key are provided.
   bool get hasCloudBackend =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+
+  /// True when a public Sign in with ChatGPT OAuth Client ID is supplied.
+  bool get hasSiwcClient => siwcClientId.isNotEmpty;
 }

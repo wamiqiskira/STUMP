@@ -4,7 +4,7 @@
 
 | Threat | Mitigation |
 | --- | --- |
-| Exposure of AI API keys in APK | OpenAI keys reside exclusively in Supabase Edge Functions (zero secrets in Dart/APK). |
+| Exposure of AI API keys in APK | Default AI uses **Bring Your Own ChatGPT (SIWC)** OAuth 2.0 + PKCE (`chatgpt.tokens.use.direct`) — zero platform OpenAI keys or client secrets in Dart/APK. Optional self-hosted proxy (`ai-gateway`) keeps clinic API keys strictly server-side. |
 | Cross-clinic patient data leakage | Mandatory `clinic_id` scoping + server-side PostgreSQL Row Level Security (RLS). |
 | Privilege escalation via client UI tampering | Granular RBAC enforced inside PostgreSQL RLS policies & Edge Functions (never UI-only). |
 | Silent loss or overwrite of clinical measurements | Local SQLite outbox + optimistic concurrency (`revision`) + append-only `measurement_revisions` & `audit_logs`. |

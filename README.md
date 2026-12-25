@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `v1.0.0-rc.1` — **Phases 0–13 complete.** All 12 core clinical workstation modules are implemented offline-first with Supabase backend migrations/RLS/Edge Function gateway ready for deployment. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md) for verification metrics and cloud deployment steps.
+> **Current Status:** `v1.0.0-rc.2` — **Phases 0–13 complete + Bring Your Own ChatGPT (SIWC) token sharing.** All 12 core clinical workstation modules operate offline-first with OAuth 2.0 + PKCE `Sign in with ChatGPT` (`chatgpt.tokens.use.direct`) for AI history taking (zero native OpenAI model key required). See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## What P&O Clinical Studio Is
 
@@ -20,7 +20,7 @@ Planned lifecycle capabilities (implemented sequentially across Phases 0–13):
 7. Interactive 3D Anatomy Studio with model-local anatomical landmarks.
 8. Cloud backend (Supabase PostgreSQL, Auth, Storage, RLS, Edge Functions).
 9. Offline-first outbox synchronization & revision conflict resolution.
-10. AI Clinical Interview Assistant (voice history taking via backend OpenAI gateway, Shared Pool or BYOK — zero secrets in APK).
+10. AI Clinical Interview Assistant (Bring Your Own ChatGPT via **Sign in with ChatGPT / SIWC** OAuth 2.0 + PKCE token sharing — zero native OpenAI keys in APK).
 11. Casting, 3D scan attachments (STL/OBJ), design, fabrication, trial fitting, delivery & follow-up.
 12. Offline local PDF report generation.
 

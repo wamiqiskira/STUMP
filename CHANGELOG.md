@@ -2,6 +2,17 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.0.0-rc.2] — 2026-12-25
+
+### Changed (Bring Your Own ChatGPT — Sign in with ChatGPT / SIWC Token Sharing)
+- Replaced the native/platform-hosted OpenAI API key serving model with **Bring Your Own ChatGPT** via OpenAI **Sign in with ChatGPT (SIWC)** OAuth 2.0 Authorization Code + PKCE (`S256`) using `chatgpt.tokens.use.direct` token sharing.
+- Added `url_launcher` (`^6.3.3`) for system-browser sign-in (Chrome Custom Tabs / iOS system browser — never embedded WebView) and Android App Link callback intent filter (`org.poclinicalstudio.app://oauth/siwc-callback`).
+- Added `SiwcAuthService` (`lib/features/ai_assistant/data/siwc_auth_service.dart`) targeting official `https://auth.openai.com` OIDC endpoints with RFC 7636 `S256` PKCE, CSRF `state` & `nonce` validation, rotating 30-day refresh tokens, and encrypted `FlutterSecureStorage` persistence.
+- Added `SiwcChatGptAiGatewayService` (`lib/features/ai_assistant/data/siwc_ai_gateway_service.dart`) calling OpenAI's Responses API (`POST https://api.openai.com/v1/responses`) with strict clinical safety instructions, zero platform OpenAI keys, and safe `offline_pending` fallback.
+- Extended `EnvironmentConfig` (`SIWC_CLIENT_ID`, `SIWC_REDIRECT_URI`, `SIWC_MODEL`), updated `AiInterviewScreen` with `"Continue with ChatGPT"` SIWC card, updated `SettingsScreen` AI provider status, marked `backend/supabase/functions/ai-gateway/index.ts` as optional self-hosted proxy, and updated `AI_INTEGRATION.md`, `SECURITY.md`, `README.md`, `DEVELOPMENT_STATUS.md`, and `RELEASE_NOTES.md`.
+- Added `test/unit/siwc_ai_test.dart` (3 tests: RFC 7636 PKCE vector, CSRF mismatch, code exchange + refresh rotation + `/v1/responses` + disconnect) and updated `test/widget/ai_interview_flow_test.dart`.
+- Final verification: `0` secrets found, `146 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`61 passed, 0 failed`**, Release APK **`70.31 MB`** (SHA-256 `5889d286cf97b4a7af2d19b517710780aebac5063f667dda21253dffa911fa29`).
+
 ## [1.0.0-rc.1] — 2026-12-25
 
 ### Release Candidate (Phase 13 — Hardening, Security Audit & Final APK)

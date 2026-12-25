@@ -1,57 +1,57 @@
 # AI Integration Specification — P&O Clinical Studio
 
-## 1. Architecture: Secure Backend AI Gateway
+## 1. Primary Architecture: Bring Your Own ChatGPT — Sign in with ChatGPT (SIWC)
 
-The mobile APK **never** contains a permanent OpenAI API key.
+P&O Clinical Studio does **not** serve clinical history through a platform-owned native OpenAI API key. Instead, clinicians authenticate with their own ChatGPT Plus/Pro account via **OpenAI Sign in with ChatGPT (SIWC)** OAuth 2.0 + PKCE (`S256`) for token sharing ([Quickstart](https://developers.openai.com/siwc/quickstart)):
 
 ```text
-Flutter App (Voice / Text)
-   │  (Authenticated Supabase JWT)
+Flutter App (Chrome Custom Tabs / iOS System Browser — NO embedded WebView)
+   │  OAuth 2.0 Authorization Code + PKCE (S256)
    ▼
-Supabase Edge Function — AI Gateway
-   ├── Verifies auth & clinic RBAC
-   ├── Verifies credit wallet / BYOK credential
-   ├── Applies rate limiting & session expiry
-   ├── Issues short-lived ephemeral token (realtime) or proxies request
-   ├── Records modality usage & calculates exact cost
+https://auth.openai.com/api/accounts/authorize
+   │  (Scopes: openid profile email offline_access resource.invoke chatgpt.tokens.use.direct)
    ▼
-OpenAI API (Transcription / Realtime / Structured Extraction)
+https://auth.openai.com/api/accounts/oauth/token  (code_verifier exchange)
+   │  Access token (1h) + rotating Refresh token (30d)
+   │  Stored encrypted in OS Keystore / Keychain (FlutterSecureStorage)
+   ▼
+POST https://api.openai.com/v1/responses  (Bearer <clinician_siwc_access_token>)
+   │  Strict clinical safety instructions -> JSON draft (`ai_generated`)
+   ▼
+Mandatory Clinician Review & Approval Gate -> promotes to `clinical_histories`
 ```
 
-## 2. Dual Access Models
+### Official OpenID Connect Endpoints
+- **Discovery:** `https://auth.openai.com/.well-known/openid-configuration`
+- **Issuer:** `https://auth.openai.com`
+- **Authorization:** `https://auth.openai.com/api/accounts/authorize`
+- **Token:** `https://auth.openai.com/api/accounts/oauth/token`
+- **JWKS:** `https://auth.openai.com/.well-known/jwks.json`
 
-1. **Shared AI Pool:** Platform-managed OpenAI key; authenticated users spend application credits from `ai_wallets` (configurable monthly allocations, e.g., Student: 100, Professional: 500, Clinic: 2,000).
-2. **Bring Your Own Key (BYOK):** Clinics securely connect their own OpenAI key stored encrypted on the backend server. Keys are never returned to client devices.
+### Zero Secrets in the APK
+- No OpenAI API key or OAuth `client_secret` is ever embedded in the app.
+- Only the **public** registered OpenAI SIWC Client ID (`oaiapp_...`) and redirect URI (`org.poclinicalstudio.app://oauth/siwc-callback`) are configured via `--dart-define` (or entered in the SIWC prompt).
+- Token sharing never grants P&O Clinical Studio access to a user's personal ChatGPT chat history.
 
-## 3. Credit vs Provider Cost Accounting
+## 2. Optional Self-Hosted Backend Proxy
+An optional Supabase Edge Function (`backend/supabase/functions/ai-gateway/index.ts`) remains available strictly for clinics that choose to self-host a centralized OpenAI API key proxy instead of SIWC token sharing. It is **not** used by default.
 
-Application credits are decoupled from raw OpenAI tokens. `ai_usage` records billable usage per modality:
-- Input tokens
-- Output tokens
-- Audio processing duration
-- Realtime session duration
-- Speech transcription duration
-
-## 4. Supported Modes & Languages
-
+## 3. Supported Modes, Languages & Offline Resilience
 - **Modes:** Patient interview, caregiver interview, clinician dictation, combined interview.
-- **Languages:** English and Hindi initially, with extensible localization architecture supporting Marathi and additional regional languages.
-- **Offline resilience:** If connectivity drops mid-interview, transcript segments, session state, and consented local audio are preserved on-device and marked pending until connectivity returns.
+- **Languages:** English (`en`), Hindi (`hi`), and extensible architecture for Marathi (`mr`).
+- **Offline fallback:** When disconnected or before ChatGPT sign-in, transcripts remain safely stored locally as `isPendingUpload = true` and `providerMode = 'offline_pending'`. **Zero dummy or fabricated clinical responses are ever generated.**
 
-## 5. Mandatory Clinical Safety Rules
-
+## 4. Mandatory Clinical Safety Rules
 The AI assistant **MUST NEVER**:
 - Invent symptoms, dates, clinical findings, or diagnoses.
-- Fill missing medical fields with assumptions (unknown fields remain explicitly null/missing).
+- Fill missing medical fields with assumptions (unknown fields remain explicitly empty/missing).
 - Modify recorded numerical measurements.
 - Autonomously approve clinical documentation or prescribe a device.
 - Replace qualified clinician judgment.
 
-Every generated extraction is stored in `ai_extractions` with an explicit `ai_generated` label and requires clinician review & approval before promoting into `clinical_histories`.
+Every generated extraction is stored in `ai_extractions` with `label = 'ai_generated'` and requires explicit clinician review & approval before promoting into `clinical_histories`.
 
-## 6. Privacy & Data Minimization
-
+## 5. Privacy & Data Minimization
 - Separate `ai_processing` consent is tracked in `patient_consents` independent of general registration consent.
-- Transmit minimum necessary clinical context (avoid sending unnecessary identifying fields such as mobile numbers or addresses to external AI providers).
-- Zero automated training on patient records.
+- Transmit minimum necessary clinical context (exclude direct contact identifiers).
 - Automated tests use synthetic patient profiles only.

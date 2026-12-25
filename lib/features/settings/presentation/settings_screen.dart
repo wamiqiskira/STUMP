@@ -11,6 +11,8 @@ import '../../../database/daos/dashboard_dao.dart';
 import '../../../database/database_provider.dart';
 import '../../../shared/themes/app_typography.dart';
 import '../../../shared/themes/theme_provider.dart';
+import '../../ai_assistant/data/siwc_auth_service.dart';
+import '../../ai_assistant/presentation/ai_providers.dart';
 import '../../authentication/domain/auth_models.dart';
 import '../../authentication/presentation/auth_providers.dart';
 
@@ -38,6 +40,7 @@ class SettingsScreen extends ConsumerWidget {
       _databaseTableCountProvider,
     );
     final AuthSession? session = ref.watch(authSessionProvider).valueOrNull;
+    final SiwcSession? siwcSession = ref.watch(siwcSessionProvider).valueOrNull;
     final bool isWide = MediaQuery.sizeOf(context).width >= 840;
 
     return Scaffold(
@@ -217,9 +220,17 @@ class SettingsScreen extends ConsumerWidget {
                           label: 'Open-source license',
                           value: AppConstants.licenseName,
                         ),
+                        _DiagRow(
+                          label: 'AI provider',
+                          value:
+                              siwcSession != null &&
+                                      siwcSession.hasTokenSharingScope
+                                  ? 'ChatGPT SIWC (${siwcSession.email ?? 'connected'})'
+                                  : 'BYO ChatGPT (SIWC) — not connected',
+                        ),
                         const _DiagRow(
                           label: 'Embedded AI secrets',
-                          value: 'None (backend gateway only)',
+                          value: 'None (OAuth PKCE token sharing)',
                         ),
                       ],
                     ),
