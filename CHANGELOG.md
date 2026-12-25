@@ -2,6 +2,20 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.2.0-beta.1] — 2026-12-26
+
+### Fixed & Redesigned (Longitudinal Diagram Bug, Inline Examination Dropdowns & MindOverMeter Theme)
+- **Fixed Collapsed Longitudinal Diagram on Phones (`InteractiveMeasurementDiagrams`):** On `< 560dp` viewports the mobile `Column` previously left `SizedBox(height: 260)` without a width, collapsing `CustomPaint` to `0px` and stacking both legs, brackets, and labels on a single line. Added `width: double.infinity, height: 276` and `CrossAxisAlignment.stretch`, plus a regression assertion (`width >= 260`) on `390×844` phones.
+- **MindOverMeter-Inspired UI Theme & Offline Typography:**
+  - Bundled official SIL OFL **Uncut Sans** (`Regular`, `Medium`, `Semibold`, `Bold` + `OFL-LICENSE.txt`) in `assets/fonts/` — 100% offline, zero CDN fetches.
+  - Updated `AppColors`, `AppTypography`, `AppTheme`, and `OttobockDiagramPainter` accents to the warm cream/deep forest light palette (`#F8F9F3`, `#205641`, `#172821`) and deep pine-slate/luminous mint dark palette (`#10201B`, `#182D26`, `#2BD9A8`, `#F4F7ED`) with cleaner `16px`/`12px` radii and balanced geometric hierarchy.
+- **Inline Examination Dropdowns & Quick Actions (`ClinicalRecordSheetScreen`):**
+  - Added `ExaminationDropdownOptions` covering all **General** (11 categories), **Prosthetic** (8 categories), and **Orthotic** (8 categories) dropdown presets.
+  - Added collapsible `InlineExaminationCard` directly inside the main measurements workflow, plus sticky jump chip **`Examination`** and 1-tap **`Add examination`** / **`Add clinical history`** buttons right below the Ottobock diagrams.
+  - Expanded inline **Clinical history** section (`Chief complaint`, `History of present illness`, `Past medical history`, `Previous prosthesis / orthosis`, `Patient goals`) and persisted both assessments and histories losslessly via `ClinicalDocsDao` (updating existing IDs cleanly with revision bumps).
+- **Tests:** Added `width >= 260` phone diagram guard (`phone_responsive_overflow_test.dart`) and end-to-end inline Examination dropdown + Clinical History persistence test (`unified_record_flow_test.dart`).
+- **Verification:** `SECRET_HITS=0`, `158 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`74 passed, 0 failed`**, Signed Cloud APK **`71.35 MB`** (`74,813,653` bytes, SHA-256 `6682454820fa1ef96701dac14da3ed39173d7a5916cf587ad0b3fcabdb9de586`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.1.0-beta.5] — 2026-12-26
 
 ### Signed Production Release (Upload Keystore + Supabase Cloud Connected)

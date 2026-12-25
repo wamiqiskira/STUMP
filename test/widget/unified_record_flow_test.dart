@@ -351,4 +351,113 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'saves inline examination dropdowns and expanded clinical history right from unified sheet',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      try {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: <Override>[
+              appDatabaseProvider.overrideWithValue(db),
+              secureStorageServiceProvider.overrideWithValue(_MemStorage()),
+              connectivityStatusProvider.overrideWith(
+                (ref) => Stream<ConnectivityStatus>.value(
+                  ConnectivityStatus.offline,
+                ),
+              ),
+            ],
+            child: const PoClinicalStudioApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('New record').first);
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 180)),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Patient full name *'),
+          'Exam Dropdown Patient',
+        );
+
+        // Quick action button right below Ottobock diagrams scrolls to inline Examination dropdowns.
+        final Finder addExamBtn = find.text('Add examination');
+        await tester.ensureVisible(addExamBtn);
+        await tester.tap(addExamBtn);
+        await tester.pumpAndSettle();
+
+        final Finder skinDd = find.byKey(
+          const ValueKey<String>('exam_gen_skin_condition'),
+        );
+        await tester.ensureVisible(skinDd);
+        await tester.tap(skinDd);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Intact / healthy').last);
+        await tester.pumpAndSettle();
+
+        final Finder shapeDd = find.byKey(
+          const ValueKey<String>('exam_dom_residual_limb_shape'),
+        );
+        await tester.ensureVisible(shapeDd);
+        await tester.tap(shapeDd);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Conical').last);
+        await tester.pumpAndSettle();
+
+        // Fill inline clinical history fields.
+        final Finder chiefField = find.widgetWithText(
+          TextField,
+          'Chief complaint',
+        );
+        await tester.ensureVisible(chiefField);
+        await tester.enterText(chiefField, 'New BK socket fitting');
+
+        final Finder goalsField = find.widgetWithText(
+          TextField,
+          'Patient goals',
+        );
+        await tester.ensureVisible(goalsField);
+        await tester.enterText(goalsField, 'Walk to market independently');
+
+        await tester.tap(find.text('Save record'));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 240)),
+        );
+        await tester.pumpAndSettle();
+
+        final assessments = await db.select(db.clinicalAssessments).get();
+        expect(assessments.length, 2);
+        final general = assessments.firstWhere(
+          (a) => a.assessmentType == 'general',
+        );
+        final prosthetic = assessments.firstWhere(
+          (a) => a.assessmentType == 'prosthetic',
+        );
+        expect(general.findingsJson, contains('Intact / healthy'));
+        expect(prosthetic.findingsJson, contains('Conical'));
+
+        final histories = await db.select(db.clinicalHistories).get();
+        expect(histories.length, 1);
+        expect(
+          histories.first.structuredJson,
+          contains('New BK socket fitting'),
+        );
+        expect(
+          histories.first.structuredJson,
+          contains('Walk to market independently'),
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    },
+  );
 }

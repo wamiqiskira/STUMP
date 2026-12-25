@@ -12,9 +12,10 @@ class _DiagramPalette {
   static const Color ghostFill = Color(0xFFF1F5F9);
   static const Color ghostOutline = Color(0xFFCBD5E1);
   static const Color meshLine = Color(0xFF475569);
-  static const Color activeTeal = Color(0xFF0F766E);
-  static const Color landmarkDot = Color(0xFF0F172A);
-  static const Color bracketLine = Color(0xFF1E293B);
+  static const Color activeTeal = Color(0xFF205641);
+  static const Color activeMintDark = Color(0xFF2BD9A8);
+  static const Color landmarkDot = Color(0xFF172821);
+  static const Color bracketLine = Color(0xFF203A31);
 }
 
 /// High-detail Ottobock-style horizontal wireframe + skeletal circumferential diagram.
@@ -83,8 +84,10 @@ class OttobockCircumferentialPainter extends CustomPainter {
 
     // 4. Crisp vertical callout stems dropping straight down to pill inputs.
     // Reused paints outside loop to avoid GC churn on 60/120 Hz repaints.
+    final Color accentColor =
+        isDark ? _DiagramPalette.activeMintDark : _DiagramPalette.activeTeal;
     final Color stemBase =
-        isDark ? const Color(0xFF94A3B8) : _DiagramPalette.bracketLine;
+        isDark ? const Color(0xFF9EB5A8) : _DiagramPalette.bracketLine;
     final Color idleRing =
         isDark
             ? Colors.white.withValues(alpha: 0.35)
@@ -109,17 +112,17 @@ class OttobockCircumferentialPainter extends CustomPainter {
 
       final Color lineColor =
           isActive
-              ? _DiagramPalette.activeTeal
+              ? accentColor
               : isFilled
-              ? _DiagramPalette.activeTeal.withValues(alpha: 0.78)
+              ? accentColor.withValues(alpha: 0.78)
               : stemBase;
 
       ringPaint
         ..color =
             isActive
-                ? _DiagramPalette.activeTeal
+                ? accentColor
                 : isFilled
-                ? _DiagramPalette.activeTeal.withValues(alpha: 0.55)
+                ? accentColor.withValues(alpha: 0.55)
                 : idleRing
         ..strokeWidth = isActive ? 2.8 : (isFilled ? 1.8 : 1.1);
 
@@ -159,7 +162,7 @@ class OttobockCircumferentialPainter extends CustomPainter {
           style: TextStyle(
             fontSize: 9.5,
             fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-            color: isActive ? _DiagramPalette.activeTeal : idleText,
+            color: isActive ? accentColor : idleText,
           ),
         ),
         textDirection: TextDirection.ltr,
@@ -704,12 +707,14 @@ class OttobockLongitudinalPainter extends CustomPainter {
   }) {
     final bool active = activeFieldIndex == fieldIdx;
     final bool filled = filledIndices.contains(fieldIdx);
+    final Color accentColor =
+        isDark ? _DiagramPalette.activeMintDark : _DiagramPalette.activeTeal;
     final Color c =
         active
-            ? _DiagramPalette.activeTeal
+            ? accentColor
             : filled
-            ? _DiagramPalette.activeTeal.withValues(alpha: 0.85)
-            : (isDark ? const Color(0xFFCBD5E1) : _DiagramPalette.bracketLine);
+            ? accentColor.withValues(alpha: 0.85)
+            : (isDark ? const Color(0xFFD5E2DA) : _DiagramPalette.bracketLine);
     final Paint bp =
         Paint()
           ..color = c
@@ -734,10 +739,12 @@ class OttobockLongitudinalPainter extends CustomPainter {
           fontWeight: FontWeight.w700,
           color:
               isAffected
-                  ? _DiagramPalette.activeTeal
+                  ? (isDark
+                      ? _DiagramPalette.activeMintDark
+                      : _DiagramPalette.activeTeal)
                   : (isDark
-                      ? const Color(0xFF94A3B8)
-                      : const Color(0xFF64748B)),
+                      ? const Color(0xFF9EB5A8)
+                      : const Color(0xFF47584F)),
         ),
       ),
       textDirection: TextDirection.ltr,

@@ -580,9 +580,11 @@ class _InteractiveMeasurementDiagramsState
                   final bool sideBySide = c.maxWidth >= 560;
                   final Widget diagram = RepaintBoundary(
                     child: SizedBox(
-                      height: 260,
+                      width: double.infinity,
+                      height: 276,
                       child: CustomPaint(
                         key: const ValueKey<String>('ottobock_long_canvas'),
+                        size: const Size(double.infinity, 276),
                         painter: OttobockLongitudinalPainter(
                           family: widget.family,
                           isLeftAffected: isLeft,
@@ -642,6 +644,7 @@ class _InteractiveMeasurementDiagramsState
                     );
                   }
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       diagram,
                       const SizedBox(height: 12),

@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_typography.dart';
 
-/// Material 3 light and dark themes for P&O Clinical Studio.
+/// Material 3 light and dark themes inspired by mindovermeter.com.
 class AppTheme {
   AppTheme._();
 
-  static const double cardRadius = 14;
-  static const double controlRadius = 10;
+  static const double cardRadius = 16;
+  static const double controlRadius = 12;
   static const double minTouchTarget = 48;
 
   static ThemeData get light => _build(
@@ -66,7 +66,7 @@ class AppTheme {
       surfaceContainerHighest: surfaceAlt,
       onSurfaceVariant: textSecondary,
       outline: border,
-      outlineVariant: border.withValues(alpha: 0.7),
+      outlineVariant: border.withValues(alpha: 0.72),
     );
 
     final TextTheme textTheme = AppTypography.buildTextTheme(
@@ -77,6 +77,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: AppTypography.fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: canvas,
       textTheme: textTheme,
@@ -104,6 +105,7 @@ class AppTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle: textTheme.labelLarge,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(controlRadius),
           ),
@@ -114,9 +116,21 @@ class AppTheme {
           minimumSize: const Size(0, minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           side: BorderSide(color: border),
+          textStyle: textTheme.labelLarge,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(controlRadius),
           ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          textStyle: textTheme.labelMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(controlRadius),
+          ),
+          side: BorderSide(color: border),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -127,6 +141,7 @@ class AppTheme {
           vertical: 14,
         ),
         hintStyle: textTheme.bodyMedium,
+        labelStyle: textTheme.bodyMedium,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(controlRadius),
           borderSide: BorderSide(color: border),
@@ -137,7 +152,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(controlRadius),
-          borderSide: BorderSide(color: primary, width: 1.5),
+          borderSide: BorderSide(color: primary, width: 1.6),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -172,13 +187,14 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surfaceAlt,
+        selectedColor: primary.withValues(alpha: 0.16),
         side: BorderSide(color: border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         labelStyle: textTheme.labelMedium,
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }

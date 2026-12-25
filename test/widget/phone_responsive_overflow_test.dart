@@ -92,14 +92,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const ValueKey<String>('ottobock_circ_canvas')),
-          findsOneWidget,
+        final Finder circCanvas = find.byKey(
+          const ValueKey<String>('ottobock_circ_canvas'),
         );
-        expect(
-          find.byKey(const ValueKey<String>('ottobock_long_canvas')),
-          findsOneWidget,
+        final Finder longCanvas = find.byKey(
+          const ValueKey<String>('ottobock_long_canvas'),
         );
+        expect(circCanvas, findsOneWidget);
+        expect(longCanvas, findsOneWidget);
+        // Guard against the collapsed-width bug on narrow phone screens.
+        expect(tester.getSize(circCanvas).width, greaterThanOrEqualTo(260));
+        expect(tester.getSize(longCanvas).width, greaterThanOrEqualTo(260));
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());

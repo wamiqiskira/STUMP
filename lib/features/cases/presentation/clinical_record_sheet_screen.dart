@@ -18,6 +18,7 @@ import '../../../shared/themes/app_colors.dart';
 import '../../../shared/themes/app_typography.dart';
 import '../../anatomy/domain/anatomy_models.dart';
 import '../../clinical_assessment/domain/clinical_doc_models.dart';
+import '../../clinical_assessment/presentation/inline_examination_card.dart';
 import '../../measurements/domain/anatomical_diagram_models.dart';
 import '../../measurements/domain/measurement_models.dart';
 import '../../measurements/presentation/clinical_sketchpad_widget.dart';
@@ -65,6 +66,7 @@ class _ClinicalRecordSheetScreenState
   // Section anchor keys for sticky jump-chip navigation
   final GlobalKey _kPatient = GlobalKey();
   final GlobalKey _kDiagrams = GlobalKey();
+  final GlobalKey _kExam = GlobalKey();
   final GlobalKey _kSketch = GlobalKey();
   final GlobalKey _kNotes = GlobalKey();
   final GlobalKey _kHistory = GlobalKey();
@@ -80,11 +82,22 @@ class _ClinicalRecordSheetScreenState
   final TextEditingController _diagnosisCtrl = TextEditingController();
   final TextEditingController _noteCtrl = TextEditingController();
   final TextEditingController _complaintCtrl = TextEditingController();
+  final TextEditingController _hpiCtrl = TextEditingController();
+  final TextEditingController _pmhCtrl = TextEditingController();
+  final TextEditingController _poHistCtrl = TextEditingController();
+  final TextEditingController _goalsCtrl = TextEditingController();
   DateTime? _dob;
   PatientSex? _sex;
   bool _consentData = true;
   bool _consentPhoto = false;
   bool _consentAi = false;
+  bool _examExpanded = true;
+  bool _examDirty = false;
+  String? _generalAssessmentId;
+  String? _domainAssessmentId;
+  String? _historyId;
+  final Map<String, String> _generalExamFindings = <String, String>{};
+  final Map<String, String> _domainExamFindings = <String, String>{};
   String? _existingPatientId;
   Patient? _loadedPatient;
   Case? _loadedCase;
@@ -135,6 +148,10 @@ class _ClinicalRecordSheetScreenState
     _diagnosisCtrl.dispose();
     _noteCtrl.dispose();
     _complaintCtrl.dispose();
+    _hpiCtrl.dispose();
+    _pmhCtrl.dispose();
+    _poHistCtrl.dispose();
+    _goalsCtrl.dispose();
     super.dispose();
   }
 
@@ -224,13 +241,38 @@ class _ClinicalRecordSheetScreenState
         }
 
         _notes = notes.where((n) => n.deletedAt == null).toList();
-        if (histories.isNotEmpty) {
-          final String raw = histories.last.structuredJson;
-          if (raw.contains('chief_complaint')) {
-            final RegExp rx = RegExp(r'"chief_complaint"\s*:\s*"([^"]*)"');
-            final Match? m = rx.firstMatch(raw);
-            if (m != null) _complaintCtrl.text = m.group(1) ?? '';
+        final assessments =
+            await (db.select(db.clinicalAssessments)
+              ..where((t) => t.caseId.equals(c.id))).get();
+        for (final ClinicalAssessment a in assessments) {
+          if (a.deletedAt != null) continue;
+          final Map<String, String> decoded = _decodeDesignAttributes(
+            a.findingsJson,
+          );
+          if (a.assessmentType == 'general') {
+            _generalAssessmentId = a.id;
+            _generalExamFindings
+              ..clear()
+              ..addAll(decoded);
+          } else if (a.assessmentType ==
+              (c.domain == 'orthotics' ? 'orthotic' : 'prosthetic')) {
+            _domainAssessmentId = a.id;
+            _domainExamFindings
+              ..clear()
+              ..addAll(decoded);
           }
+        }
+        if (histories.isNotEmpty) {
+          final ClinicalHistory latestHist = histories.last;
+          _historyId = latestHist.id;
+          final Map<String, String> hMap = _decodeDesignAttributes(
+            latestHist.structuredJson,
+          );
+          _complaintCtrl.text = hMap['chief_complaint'] ?? '';
+          _hpiCtrl.text = hMap['history_of_present_illness'] ?? '';
+          _pmhCtrl.text = hMap['past_medical_history'] ?? '';
+          _poHistCtrl.text = hMap['po_history'] ?? '';
+          _goalsCtrl.text = hMap['patient_goals'] ?? '';
         }
         for (final AnatomicalAnnotation a in sketches.reversed) {
           if (a.annotationType == 'clinical_sketch' && a.deletedAt == null) {
@@ -475,17 +517,70 @@ class _ClinicalRecordSheetScreenState
         _noteCtrl.clear();
       }
 
-      // Persist inline chief complaint history if entered.
-      if (_complaintCtrl.text.trim().isNotEmpty) {
-        await db.clinicalDocsDao.saveHistoryAtomic(
-          HistoryInput(
-            patientId: patientId,
-            caseId: caseId,
-            fields: <String, String>{
-              'chief_complaint': _complaintCtrl.text.trim(),
-            },
-          ),
-        );
+      // Persist inline clinical examination dropdowns (general + prosthetic/orthotic).
+      if (_examDirty || _generalExamFindings.isNotEmpty) {
+        final Map<String, String> cleanGeneral = <String, String>{
+          for (final MapEntry<String, String> e in _generalExamFindings.entries)
+            if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+        };
+        if (cleanGeneral.isNotEmpty || _generalAssessmentId != null) {
+          final ClinicalAssessment savedGen = await db.clinicalDocsDao
+              .saveAssessmentAtomic(
+                AssessmentInput(
+                  existingAssessmentId: _generalAssessmentId,
+                  caseId: caseId,
+                  assessmentType: 'general',
+                  findings: cleanGeneral,
+                ),
+              );
+          _generalAssessmentId = savedGen.id;
+        }
+      }
+      if (_examDirty || _domainExamFindings.isNotEmpty) {
+        final Map<String, String> cleanDom = <String, String>{
+          for (final MapEntry<String, String> e in _domainExamFindings.entries)
+            if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+        };
+        if (cleanDom.isNotEmpty || _domainAssessmentId != null) {
+          final ClinicalAssessment savedDom = await db.clinicalDocsDao
+              .saveAssessmentAtomic(
+                AssessmentInput(
+                  existingAssessmentId: _domainAssessmentId,
+                  caseId: caseId,
+                  assessmentType:
+                      _domain == 'orthotics' ? 'orthotic' : 'prosthetic',
+                  findings: cleanDom,
+                ),
+              );
+          _domainAssessmentId = savedDom.id;
+        }
+      }
+      _examDirty = false;
+
+      // Persist inline clinical history fields if entered.
+      final Map<String, String> histFields = <String, String>{
+        if (_complaintCtrl.text.trim().isNotEmpty)
+          'chief_complaint': _complaintCtrl.text.trim(),
+        if (_hpiCtrl.text.trim().isNotEmpty)
+          'history_of_present_illness': _hpiCtrl.text.trim(),
+        if (_pmhCtrl.text.trim().isNotEmpty)
+          'past_medical_history': _pmhCtrl.text.trim(),
+        if (_poHistCtrl.text.trim().isNotEmpty)
+          'po_history': _poHistCtrl.text.trim(),
+        if (_goalsCtrl.text.trim().isNotEmpty)
+          'patient_goals': _goalsCtrl.text.trim(),
+      };
+      if (histFields.isNotEmpty) {
+        final ClinicalHistory savedHist = await db.clinicalDocsDao
+            .saveHistoryAtomic(
+              HistoryInput(
+                existingHistoryId: _historyId,
+                patientId: patientId,
+                caseId: caseId,
+                fields: histFields,
+              ),
+            );
+        _historyId = savedHist.id;
       }
 
       if (!mounted) return caseId;
@@ -731,6 +826,10 @@ class _ClinicalRecordSheetScreenState
                       'Diagrams (1" levels)',
                       () => _jumpTo(_kDiagrams),
                     ),
+                    _JumpChip('Examination', () {
+                      setState(() => _examExpanded = true);
+                      _jumpTo(_kExam);
+                    }),
                     _JumpChip('Sketchpad', () => _jumpTo(_kSketch)),
                     _JumpChip('Notes', () => _jumpTo(_kNotes)),
                     _JumpChip('History & ChatGPT', () => _jumpTo(_kHistory)),
@@ -1238,6 +1337,75 @@ class _ClinicalRecordSheetScreenState
                             ),
                           ),
                         ],
+                        const SizedBox(height: 12),
+
+                        // Quick actions right inside the main measurements area
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: <Widget>[
+                            FilledButton.tonalIcon(
+                              onPressed: () {
+                                setState(() => _examExpanded = true);
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => _jumpTo(_kExam),
+                                );
+                              },
+                              icon: const Icon(
+                                Icons.fact_check_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Add examination'),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: () => _jumpTo(_kHistory),
+                              icon: const Icon(
+                                Icons.history_edu_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Add clinical history'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // SECTION 2B — Inline Examination Dropdowns (General + Prosthetic/Orthotic)
+                        KeyedSubtree(
+                          key: _kExam,
+                          child: InlineExaminationCard(
+                            domain: _domain,
+                            isWide: isWide,
+                            expanded: _examExpanded,
+                            onToggleExpanded:
+                                () => setState(
+                                  () => _examExpanded = !_examExpanded,
+                                ),
+                            generalFindings: _generalExamFindings,
+                            domainFindings: _domainExamFindings,
+                            onGeneralChanged: (String k, String? v) {
+                              setState(() {
+                                if (v == null || v.isEmpty) {
+                                  _generalExamFindings.remove(k);
+                                } else {
+                                  _generalExamFindings[k] = v;
+                                }
+                                _examDirty = true;
+                              });
+                            },
+                            onDomainChanged: (String k, String? v) {
+                              setState(() {
+                                if (v == null || v.isEmpty) {
+                                  _domainExamFindings.remove(k);
+                                } else {
+                                  _domainExamFindings[k] = v;
+                                }
+                                _examDirty = true;
+                              });
+                            },
+                            onOpenFullAssessment:
+                                () => unawaited(_openModule('clinical')),
+                          ),
+                        ),
                         const SizedBox(height: 16),
 
                         // SECTION 3 — Freehand Clinic Paper Sketchpad
@@ -1348,8 +1516,62 @@ class _ClinicalRecordSheetScreenState
                                   controller: _complaintCtrl,
                                   maxLines: 2,
                                   decoration: const InputDecoration(
-                                    labelText: 'Chief complaint / history',
+                                    labelText: 'Chief complaint',
                                   ),
+                                ),
+                                const SizedBox(height: 10),
+                                _responsiveFields(
+                                  isWide: isWide,
+                                  children: <({int flex, Widget child})>[
+                                    (
+                                      flex: 1,
+                                      child: TextField(
+                                        controller: _hpiCtrl,
+                                        maxLines: 2,
+                                        decoration: const InputDecoration(
+                                          labelText:
+                                              'History of present illness',
+                                        ),
+                                      ),
+                                    ),
+                                    (
+                                      flex: 1,
+                                      child: TextField(
+                                        controller: _pmhCtrl,
+                                        maxLines: 2,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Past medical history',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                _responsiveFields(
+                                  isWide: isWide,
+                                  children: <({int flex, Widget child})>[
+                                    (
+                                      flex: 1,
+                                      child: TextField(
+                                        controller: _poHistCtrl,
+                                        maxLines: 2,
+                                        decoration: const InputDecoration(
+                                          labelText:
+                                              'Previous prosthesis / orthosis',
+                                        ),
+                                      ),
+                                    ),
+                                    (
+                                      flex: 1,
+                                      child: TextField(
+                                        controller: _goalsCtrl,
+                                        maxLines: 2,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Patient goals',
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 10),
                                 Align(
