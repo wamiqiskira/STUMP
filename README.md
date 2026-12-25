@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `v1.1.0-beta.4` — **Supabase cloud backend LIVE (`rpvyuwanaoicvgfwywlo`: 41 RLS tables, 3 private Storage buckets, auth bootstrap trigger) + Ottobock-Style 1-Inch Diagrams + Unified Record Sheet + Notes-Style Home + 4-Sheet Clinic Sketchpad + BYO ChatGPT (SIWC).** See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
+> **Current Status:** `v1.1.0-beta.5` — **Production-signed, Supabase cloud-connected Android Release APK (`rpvyuwanaoicvgfwywlo`: 41 RLS tables, 3 private Storage buckets, auth bootstrap trigger) + Ottobock-Style 1-Inch Diagrams + Unified Record Sheet + Notes-Style Home + 4-Sheet Clinic Sketchpad + BYO ChatGPT (SIWC).** See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## What P&O Clinical Studio Is
 

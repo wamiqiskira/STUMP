@@ -2,6 +2,14 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.1.0-beta.5] — 2026-12-26
+
+### Signed Production Release (Upload Keystore + Supabase Cloud Connected)
+- Built and verified the first **production-signed** Android Release APK using local gitignored `android/key.properties` (`alias: upload`, `CN=WAMIQ NAQVI, OU=MINDOVERMETER, O=SAYVI E-LABS PRIVATE LIMITED, L=MIRA ROAD, ST=THANE, C=IN`).
+- Verified APK signature via `apksigner.bat verify --print-certs`: Cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86` (valid until May 13, 2054).
+- Connected to live Supabase backend (`rpvyuwanaoicvgfwywlo`) via build-time `--dart-define` only (`0` secrets in source code).
+- **Verification:** `SECRET_HITS=0`, `flutter analyze` zero issues, signed APK **`71.08 MB`** (`74,531,116` bytes, SHA-256 `91a985a4065116805276edd24c3ebd687f40dde458100e23f94f574498ba56c4`).
+
 ## [1.1.0-beta.4] — 2026-12-25
 
 ### Deployed & Hardened (Supabase Cloud Backend Live + Auth Clinic Bootstrap)
