@@ -7,6 +7,7 @@ import 'daos/anatomy_dao.dart';
 import 'daos/cases_dao.dart';
 import 'daos/clinical_docs_dao.dart';
 import 'daos/dashboard_dao.dart';
+import 'daos/documents_dao.dart';
 import 'daos/fabrication_dao.dart';
 import 'daos/measurements_dao.dart';
 import 'daos/media_dao.dart';
@@ -75,6 +76,7 @@ part 'database.g.dart';
     AnatomyDao,
     AiDao,
     FabricationDao,
+    DocumentsDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {

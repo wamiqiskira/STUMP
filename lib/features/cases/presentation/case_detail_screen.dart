@@ -502,6 +502,15 @@ class CaseDetailScreen extends ConsumerWidget {
                             icon: const Icon(Icons.build_outlined, size: 18),
                             label: const Text('Fabrication & fitting'),
                           ),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/reports'),
+                            icon: const Icon(
+                              Icons.picture_as_pdf_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Reports / PDF'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),

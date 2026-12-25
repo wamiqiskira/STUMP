@@ -19,6 +19,7 @@ import '../features/patients/presentation/patient_profile_screen.dart';
 import '../features/patients/presentation/patients_screen.dart';
 import '../features/photography/presentation/photo_annotation_screen.dart';
 import '../features/photography/presentation/photo_gallery_screen.dart';
+import '../features/reports/presentation/reports_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/settings/presentation/sync_center_screen.dart';
 import '../features/templates/presentation/template_builder_screen.dart';
@@ -136,6 +137,14 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                         builder: (BuildContext context, GoRouterState state) {
                           final String caseId = state.pathParameters['caseId']!;
                           return MeasurementSessionScreen(caseId: caseId);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'reports',
+                        name: 'case_reports',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          return ReportsScreen(caseId: caseId);
                         },
                       ),
                       GoRoute(

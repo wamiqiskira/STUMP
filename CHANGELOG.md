@@ -2,6 +2,15 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.12.0-alpha] — 2026-12-25
+
+### Added (Phase 12 — Offline PDF Report Generation)
+- Added `DocumentsDao` (`lib/database/daos/documents_dao.dart`) registered in `AppDatabase` (`documents`, `audit_logs`, `sync_operations`).
+- Implemented pure offline `PdfReportService` (`lib/features/reports/data/pdf_report_service.dart`) generating valid printable A4 PDFs (`%PDF-`) for all **13 required templates**: Patient registration, Clinical history, Orthotic assessment, Prosthetic assessment, Measurement sheet, Bilateral comparison, Anatomical landmark documentation, Photo report (with embedded local image bytes), Casting report, Fabrication instructions, Trial fitting, Delivery report, and Complete case report (selectable sections).
+- Every PDF includes clinic branding header, patient/job metadata, explicit units, formatted tables, page numbering (`Page X of Y`), signature blocks, and ASCII-safe glyph rendering across offline Helvetica fonts.
+- Built `ReportsScreen` (`/cases/:caseId/reports`) persisting generated PDFs locally with SHA-256 checksums and export/share via `Printing.sharePdf`; wired `"Reports / PDF"` button on `CaseDetailScreen`.
+- Added `test/unit/pdf_report_service_test.dart` (2 tests verifying all 13 `%PDF-` templates + `DocumentsDao`) and `test/widget/reports_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.11.0-alpha] — 2026-12-25
 
 ### Added (Phase 11 — Fabrication & Fitting Lifecycle)
