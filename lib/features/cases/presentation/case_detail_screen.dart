@@ -472,6 +472,15 @@ class CaseDetailScreen extends ConsumerWidget {
                             ),
                             label: const Text('Clinical docs'),
                           ),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/photos'),
+                            icon: const Icon(
+                              Icons.photo_camera_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Photos'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),

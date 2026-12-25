@@ -56,59 +56,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  void _showModuleRoadmapSheet({
-    required String title,
-    required String phase,
-    required String description,
-  }) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (BuildContext context) {
-        final ThemeData theme = Theme.of(context);
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    phase,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(title, style: theme.textTheme.titleLarge),
-                const SizedBox(height: 8),
-                Text(description, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: 20),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -365,14 +312,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _QuickActionTile(
         icon: Icons.photo_camera_outlined,
         label: 'Capture photograph',
-        onTap:
-            () => _showModuleRoadmapSheet(
-              title: 'Clinical Photography & Annotation',
-              phase: 'Scheduled for Phase 6',
-              description:
-                  'Categorized clinical photography with non-destructive vector '
-                  'annotation layers arrives in Phase 6.',
-            ),
+        onTap: () => context.go('/cases'),
       ),
     ];
 

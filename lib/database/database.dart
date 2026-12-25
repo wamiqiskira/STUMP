@@ -6,6 +6,7 @@ import 'daos/cases_dao.dart';
 import 'daos/clinical_docs_dao.dart';
 import 'daos/dashboard_dao.dart';
 import 'daos/measurements_dao.dart';
+import 'daos/media_dao.dart';
 import 'daos/patients_dao.dart';
 import 'tables/clinical_tables.dart';
 import 'tables/core_tables.dart';
@@ -67,6 +68,7 @@ part 'database.g.dart';
     CasesDao,
     MeasurementsDao,
     ClinicalDocsDao,
+    MediaDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {

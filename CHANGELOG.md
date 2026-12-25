@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.6.0-alpha] — 2026-12-25
+
+### Added (Phase 6 — Photography & Vector Annotation)
+- Added `image_picker` and `crypto` dependencies plus optional Android `CAMERA` permission (`AndroidManifest.xml`).
+- Added `MediaDao` (`lib/database/daos/media_dao.dart`) registered in `AppDatabase`, `LocalPhotoStorageService` (immutable original files + SHA-256 checksums), `MediaRepository`, and Riverpod providers.
+- Implemented normalized `[0, 1]` vector annotation models (`PhotoCategory`, all 11 `AnnotationTool`s: pencil, eraser, arrow, line, circle, rectangle, text label, measurement line, 3-point angle marker, anatomical point, highlight) with immutable undo/redo history and separate JSON persistence in `photo_annotations`.
+- Built `PhotoAnnotationPainter` (`CustomPainter`), `PhotoGalleryScreen` (`/cases/:caseId/photos`) with photography consent warning banner, rear/front camera & gallery import, category filters, and archive confirmation, and `PhotoAnnotationScreen` (`/cases/:caseId/photos/:photoId/annotate`).
+- Wired `CaseDetailScreen` ("Photos" button) and Dashboard ("Capture photograph" quick action).
+- Added `test/unit/media_repository_test.dart` (3 tests) and `test/widget/media_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.5.0-alpha] — 2026-12-25
 
 ### Added (Phase 5 — Clinical Assessment & Documentation)

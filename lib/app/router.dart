@@ -13,6 +13,8 @@ import '../features/measurements/presentation/measurement_session_screen.dart';
 import '../features/patients/presentation/patient_form_screen.dart';
 import '../features/patients/presentation/patient_profile_screen.dart';
 import '../features/patients/presentation/patients_screen.dart';
+import '../features/photography/presentation/photo_annotation_screen.dart';
+import '../features/photography/presentation/photo_gallery_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/templates/presentation/template_builder_screen.dart';
 import '../features/templates/presentation/templates_screen.dart';
@@ -138,6 +140,33 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                           final String caseId = state.pathParameters['caseId']!;
                           return ClinicalWorkspaceScreen(caseId: caseId);
                         },
+                      ),
+                      GoRoute(
+                        path: 'photos',
+                        name: 'case_photos',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          return PhotoGalleryScreen(caseId: caseId);
+                        },
+                        routes: <RouteBase>[
+                          GoRoute(
+                            path: ':photoId/annotate',
+                            name: 'photo_annotate',
+                            builder: (
+                              BuildContext context,
+                              GoRouterState state,
+                            ) {
+                              final String caseId =
+                                  state.pathParameters['caseId']!;
+                              final String photoId =
+                                  state.pathParameters['photoId']!;
+                              return PhotoAnnotationScreen(
+                                caseId: caseId,
+                                photoId: photoId,
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ],
                   ),
