@@ -41,10 +41,11 @@ void main() {
       await tester.pumpAndSettle();
 
       try {
-        // Start on Dashboard quick action -> Register patient.
-        await tester.tap(
-          find.widgetWithText(FilledButton, 'Register patient').first,
-        );
+        // Start on Notes-style Home -> Register patient.
+        final Finder registerBtn = find.text('Register patient').first;
+        await tester.ensureVisible(registerBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(registerBtn);
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pumpAndSettle();
 
@@ -132,11 +133,14 @@ void main() {
         );
         expect(find.textContaining('Updated occupation'), findsOneWidget);
 
-        // Return to Dashboard and verify live patient count = 1.
+        // Return to Dashboard and verify live patient count = 1,
+        // and verify patient appears in Patients directory.
         await tester.tap(find.text('Dashboard'));
         await tester.pumpAndSettle();
-        expect(find.text('Kiran Synthetic'), findsOneWidget);
         expect(find.text('1'), findsWidgets);
+        await tester.tap(find.text('Patients').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Kiran Synthetic'), findsOneWidget);
       } finally {
         // Unmount tree and flush Drift's Duration.zero stream cleanup timers.
         await tester.pumpWidget(const SizedBox.shrink());

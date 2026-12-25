@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/constants/clinical_constants.dart';
 import '../../../core/services/app_providers.dart';
 import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/clinical_card.dart';
@@ -12,13 +13,23 @@ import '../../../core/widgets/clinical_error_state.dart';
 import '../../../core/widgets/clinical_loading_state.dart';
 import '../../../core/widgets/offline_status_banner.dart';
 import '../../../core/widgets/sync_status_badge.dart';
+import '../../../database/daos/cases_dao.dart';
 import '../../../database/daos/dashboard_dao.dart';
-import '../../../database/database.dart';
+import '../../../database/database_provider.dart';
 import '../../../shared/themes/app_colors.dart';
 import '../../../shared/themes/app_typography.dart';
 import 'dashboard_providers.dart';
 
-/// Primary offline-first clinical workstation Dashboard (Part 4.4).
+final StreamProvider<List<CaseListItem>> _homeRecordsProvider =
+    StreamProvider<List<CaseListItem>>((Ref ref) {
+      return ref
+          .watch(appDatabaseProvider)
+          .casesDao
+          .watchCases(sort: CaseSort.recentlyUpdated);
+    });
+
+/// Apple Notes–style Home Screen where every patient case record appears immediately
+/// for instant 1-tap open, search, filter, and `+ New record` unified entry.
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -28,6 +39,8 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final TextEditingController _searchController = TextEditingController();
+  String _filter =
+      'all'; // all | prosthetics | orthotics | active | fabrication | fitting | completed
   bool _isSyncing = false;
 
   @override
@@ -50,10 +63,32 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ).showSnackBar(SnackBar(content: Text(result.message)));
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSyncing = false);
-      }
+      if (mounted) setState(() => _isSyncing = false);
     }
+  }
+
+  List<CaseListItem> _applyFilters(List<CaseListItem> all, String rawQuery) {
+    final String q = rawQuery.trim().toLowerCase();
+    return all.where((CaseListItem item) {
+      final c = item.clinicalCase;
+      final bool matchesFilter = switch (_filter) {
+        'prosthetics' => c.domain == 'prosthetics',
+        'orthotics' => c.domain == 'orthotics',
+        'active' => !CaseStatus.completedValues.contains(c.status),
+        'fabrication' => c.status == 'fabrication',
+        'fitting' => CaseStatus.awaitingFittingValues.contains(c.status),
+        'completed' => CaseStatus.completedValues.contains(c.status),
+        _ => true,
+      };
+      if (!matchesFilter) return false;
+      if (q.isEmpty) return true;
+      return item.patient.fullName.toLowerCase().contains(q) ||
+          item.patient.patientNumber.toLowerCase().contains(q) ||
+          (item.patient.mobileNumber?.toLowerCase().contains(q) ?? false) ||
+          c.jobNumber.toLowerCase().contains(q) ||
+          item.displayDevice.toLowerCase().contains(q) ||
+          (c.diagnosis?.toLowerCase().contains(q) ?? false);
+    }).toList();
   }
 
   @override
@@ -66,11 +101,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final AsyncValue<DashboardMetrics> metricsAsync = ref.watch(
       dashboardMetricsProvider,
     );
-    final AsyncValue<List<Patient>> recentPatientsAsync = ref.watch(
-      recentPatientsProvider,
-    );
-    final AsyncValue<List<AuditLog>> recentActivitiesAsync = ref.watch(
-      recentActivitiesProvider,
+    final AsyncValue<List<CaseListItem>> recordsAsync = ref.watch(
+      _homeRecordsProvider,
     );
     final AsyncValue<SyncSummary> syncAsync = ref.watch(syncSummaryProvider);
     final String searchQuery = ref.watch(dashboardSearchQueryProvider);
@@ -81,7 +113,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(AppConstants.appName, style: theme.textTheme.titleLarge),
-            Text('Clinical overview', style: theme.textTheme.bodySmall),
+            Text('Patient records & notes', style: theme.textTheme.bodySmall),
           ],
         ),
         actions: <Widget>[
@@ -92,6 +124,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(width: 8),
           ] else ...<Widget>[
             Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: FilledButton.icon(
+                onPressed: () => context.go('/dashboard/records/new'),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('New record'),
+              ),
+            ),
+            Padding(
               padding: const EdgeInsets.only(right: 12),
               child: OutlinedButton.icon(
                 onPressed: _isSyncing ? null : _handleSync,
@@ -99,18 +139,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   _isSyncing ? Icons.hourglass_top_rounded : Icons.sync_rounded,
                   size: 18,
                 ),
-                label: Text(_isSyncing ? 'Checking...' : 'Sync now'),
+                label: Text(_isSyncing ? 'Syncing...' : 'Sync now'),
               ),
             ),
           ],
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.go('/dashboard/records/new'),
+        icon: const Icon(Icons.note_add_outlined),
+        label: const Text('New record'),
       ),
       body: SafeArea(
         top: false,
         child: SingleChildScrollView(
           padding: EdgeInsets.symmetric(
             horizontal: isWide ? 24 : 16,
-            vertical: 16,
+            vertical: 14,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -118,68 +163,241 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _buildSearchBar(theme, searchQuery),
-                  const SizedBox(height: 18),
-                  Text('Quick actions', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  _buildQuickActions(context),
-                  const SizedBox(height: 22),
-                  Text('Case pipeline', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  metricsAsync.when(
-                    loading:
-                        () => const ClinicalCard(
-                          child: ClinicalLoadingState(
-                            label: 'Reading live counts from local SQLite...',
-                          ),
-                        ),
-                    error:
-                        (Object error, _) => ClinicalErrorState(
-                          title: 'Could not load dashboard metrics',
-                          message: '$error',
-                          onRetry:
-                              () => ref.invalidate(dashboardMetricsProvider),
-                        ),
-                    data:
-                        (DashboardMetrics metrics) =>
-                            _buildMetricsGrid(context, metrics, width),
+                  // Instant search (Notes-style)
+                  TextField(
+                    controller: _searchController,
+                    onChanged: (String value) {
+                      ref
+                          .read(dashboardSearchQueryProvider.notifier)
+                          .setQuery(value);
+                    },
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText:
+                          'Search patient name, device, job no., or mobile',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon:
+                          searchQuery.isEmpty
+                              ? null
+                              : IconButton(
+                                tooltip: 'Clear search',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  ref
+                                      .read(
+                                        dashboardSearchQueryProvider.notifier,
+                                      )
+                                      .clear();
+                                },
+                              ),
+                    ),
                   ),
-                  const SizedBox(height: 22),
-                  if (isWide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 12),
+
+                  // Quick 1-row filter chips
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: <Widget>[
-                        Expanded(
-                          flex: 3,
-                          child: _buildRecentPatientsCard(
-                            context,
-                            recentPatientsAsync,
+                        for (final (String id, String label)
+                            in const <(String, String)>[
+                              ('all', 'All records'),
+                              ('prosthetics', 'Prosthetics'),
+                              ('orthotics', 'Orthotics'),
+                              ('active', 'Active'),
+                              ('fabrication', 'In fabrication'),
+                              ('fitting', 'Awaiting fitting'),
+                              ('completed', 'Completed'),
+                            ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FilterChip(
+                              label: Text(label),
+                              selected: _filter == id,
+                              onSelected: (_) => setState(() => _filter = id),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          flex: 2,
-                          child: Column(
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Compact live counts strip (keeps pipeline stats visible without burying notes)
+                  metricsAsync.when(
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, _) => const SizedBox.shrink(),
+                    data:
+                        (DashboardMetrics m) => SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
                             children: <Widget>[
-                              _buildSyncStatusCard(context, syncAsync),
-                              const SizedBox(height: 16),
-                              _buildRecentActivityCard(
-                                context,
-                                recentActivitiesAsync,
+                              _CompactStatPill(
+                                'Patients',
+                                m.totalPatients,
+                                theme.colorScheme.primary,
+                              ),
+                              _CompactStatPill(
+                                'Active',
+                                m.activeCases,
+                                AppColors.statusInfo,
+                              ),
+                              _CompactStatPill(
+                                'Fabrication',
+                                m.inFabrication,
+                                AppColors.statusWarning,
+                              ),
+                              _CompactStatPill(
+                                'Fitting',
+                                m.awaitingFitting,
+                                AppColors.statusInfo,
+                              ),
+                              _CompactStatPill(
+                                'Done',
+                                m.completedCases,
+                                AppColors.statusSuccess,
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton.icon(
+                                onPressed: () => context.go('/patients/new'),
+                                icon: const Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Register patient'),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    )
-                  else ...<Widget>[
-                    _buildSyncStatusCard(context, syncAsync),
-                    const SizedBox(height: 16),
-                    _buildRecentPatientsCard(context, recentPatientsAsync),
-                    const SizedBox(height: 16),
-                    _buildRecentActivityCard(context, recentActivitiesAsync),
-                  ],
-                  const SizedBox(height: 12),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // NOTES-STYLE ALL PAST RECORDS FEED
+                  recordsAsync.when(
+                    loading:
+                        () => const ClinicalCard(
+                          child: ClinicalLoadingState(
+                            label: 'Loading patient records...',
+                          ),
+                        ),
+                    error:
+                        (Object err, _) => ClinicalErrorState(
+                          title: 'Could not load records',
+                          message: '$err',
+                        ),
+                    data: (List<CaseListItem> allRecords) {
+                      final List<CaseListItem> filtered = _applyFilters(
+                        allRecords,
+                        searchQuery,
+                      );
+                      if (filtered.isEmpty) {
+                        return ClinicalCard(
+                          child: ClinicalEmptyState(
+                            icon: Icons.note_alt_outlined,
+                            title:
+                                allRecords.isEmpty
+                                    ? 'No patient records yet'
+                                    : 'No records match your filter',
+                            message:
+                                allRecords.isEmpty
+                                    ? 'Start a single-page clinical record with patient info, '
+                                        'Ottobock 1-inch circumferential & longitudinal diagrams, '
+                                        'clinic sketchpad, notes, photos, and PDF export.'
+                                    : 'Try clearing search text or switching the filter chip.',
+                            actionLabel:
+                                allRecords.isEmpty
+                                    ? 'New record'
+                                    : 'Clear filters',
+                            onAction: () {
+                              if (allRecords.isEmpty) {
+                                context.go('/dashboard/records/new');
+                              } else {
+                                _searchController.clear();
+                                ref
+                                    .read(dashboardSearchQueryProvider.notifier)
+                                    .clear();
+                                setState(() => _filter = 'all');
+                              }
+                            },
+                          ),
+                        );
+                      }
+
+                      final int cols =
+                          width >= 1100
+                              ? 3
+                              : width >= 700
+                              ? 2
+                              : 1;
+                      final DateFormat fmt = DateFormat('d MMM yyyy, HH:mm');
+
+                      if (cols == 1) {
+                        return Column(
+                          children:
+                              filtered
+                                  .map(
+                                    (CaseListItem item) => Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 10,
+                                      ),
+                                      child: _NoteRecordCard(
+                                        item: item,
+                                        updatedLabel: fmt.format(
+                                          item.clinicalCase.updatedAt.toLocal(),
+                                        ),
+                                        onTap:
+                                            () => context.go(
+                                              '/dashboard/records/${item.clinicalCase.id}',
+                                            ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                        );
+                      }
+
+                      return LayoutBuilder(
+                        builder: (BuildContext context, BoxConstraints c) {
+                          const double spacing = 12;
+                          final double tileW =
+                              (c.maxWidth - spacing * (cols - 1)) / cols;
+                          return Wrap(
+                            spacing: spacing,
+                            runSpacing: spacing,
+                            children:
+                                filtered
+                                    .map(
+                                      (CaseListItem item) => SizedBox(
+                                        width: tileW,
+                                        child: _NoteRecordCard(
+                                          item: item,
+                                          updatedLabel: fmt.format(
+                                            item.clinicalCase.updatedAt
+                                                .toLocal(),
+                                          ),
+                                          onTap:
+                                              () => context.go(
+                                                '/dashboard/records/${item.clinicalCase.id}',
+                                              ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 18),
+
+                  // Compact Sync Status footer bar (preserves Sync Center navigation)
+                  _SyncFooterCard(
+                    summary: syncAsync.valueOrNull ?? SyncSummary.empty,
+                    isSyncing: _isSyncing,
+                    onSync: _handleSync,
+                    onOpenSyncCenter: () => context.go('/settings/sync'),
+                  ),
+                  const SizedBox(height: 80),
                 ],
               ),
             ),
@@ -188,525 +406,124 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
     );
   }
-
-  Widget _buildSearchBar(ThemeData theme, String searchQuery) {
-    final AsyncValue<List<OverviewSearchResult>> resultsAsync = ref.watch(
-      dashboardSearchResultsProvider,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        TextField(
-          controller: _searchController,
-          onChanged: (String value) {
-            ref.read(dashboardSearchQueryProvider.notifier).setQuery(value);
-          },
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: 'Search patients by name, ID, phone, or job number',
-            prefixIcon: const Icon(Icons.search_rounded),
-            suffixIcon:
-                searchQuery.isEmpty
-                    ? null
-                    : IconButton(
-                      tooltip: 'Clear search',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () {
-                        _searchController.clear();
-                        ref.read(dashboardSearchQueryProvider.notifier).clear();
-                      },
-                    ),
-          ),
-        ),
-        if (searchQuery.trim().isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8),
-          ClinicalCard(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-            child: resultsAsync.when(
-              loading:
-                  () => const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Text('Searching local database...'),
-                  ),
-              error:
-                  (Object err, _) => Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text('Search error: $err'),
-                  ),
-              data: (List<OverviewSearchResult> results) {
-                if (results.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      'No local patients or cases match "$searchQuery".',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  );
-                }
-                return Column(
-                  children:
-                      results.map((OverviewSearchResult item) {
-                        return ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                          ),
-                          leading: Icon(
-                            item.type == 'patient'
-                                ? Icons.person_outline_rounded
-                                : Icons.assignment_outlined,
-                            color: theme.colorScheme.primary,
-                          ),
-                          title: Text(
-                            item.title,
-                            style: theme.textTheme.bodyLarge,
-                          ),
-                          subtitle: Text(
-                            item.subtitle,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontFeatures: AppTypography.tabularFigures,
-                            ),
-                          ),
-                          onTap: () {
-                            if (item.type == 'patient') {
-                              context.go('/patients/${item.id}');
-                            } else {
-                              context.go('/cases/${item.id}');
-                            }
-                          },
-                        );
-                      }).toList(),
-                );
-              },
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildQuickActions(BuildContext context) {
-    final List<Widget> buttons = <Widget>[
-      _QuickActionTile(
-        icon: Icons.person_add_alt_1_rounded,
-        label: 'Register patient',
-        isPrimary: true,
-        onTap: () => context.go('/patients/new'),
-      ),
-      _QuickActionTile(
-        icon: Icons.add_box_outlined,
-        label: 'Create case',
-        onTap: () => context.go('/cases/new'),
-      ),
-      _QuickActionTile(
-        icon: Icons.straighten_rounded,
-        label: 'Add measurements',
-        onTap: () => context.go('/cases'),
-      ),
-      _QuickActionTile(
-        icon: Icons.mic_none_rounded,
-        label: 'Record clinical history',
-        onTap: () => context.go('/cases'),
-      ),
-      _QuickActionTile(
-        icon: Icons.photo_camera_outlined,
-        label: 'Capture photograph',
-        onTap: () => context.go('/cases'),
-      ),
-    ];
-
-    return Wrap(spacing: 10, runSpacing: 10, children: buttons);
-  }
-
-  Widget _buildMetricsGrid(
-    BuildContext context,
-    DashboardMetrics metrics,
-    double width,
-  ) {
-    final int crossAxisCount =
-        width >= 1120
-            ? 4
-            : width >= 720
-            ? 3
-            : 2;
-
-    final List<_MetricItem> items = <_MetricItem>[
-      _MetricItem(
-        label: 'Total patients',
-        value: metrics.totalPatients,
-        icon: Icons.people_outline_rounded,
-      ),
-      _MetricItem(
-        label: 'Active cases',
-        value: metrics.activeCases,
-        icon: Icons.assignment_outlined,
-        accent: Theme.of(context).colorScheme.primary,
-      ),
-      _MetricItem(
-        label: 'Pending assessments',
-        value: metrics.pendingAssessments,
-        icon: Icons.fact_check_outlined,
-        accent: AppColors.statusWarning,
-      ),
-      _MetricItem(
-        label: 'Pending measurements',
-        value: metrics.pendingMeasurements,
-        icon: Icons.straighten_outlined,
-        accent: AppColors.statusWarning,
-      ),
-      _MetricItem(
-        label: 'In fabrication',
-        value: metrics.inFabrication,
-        icon: Icons.build_outlined,
-        accent: Theme.of(context).colorScheme.secondary,
-      ),
-      _MetricItem(
-        label: 'Awaiting fitting',
-        value: metrics.awaitingFitting,
-        icon: Icons.accessibility_new_rounded,
-        accent: AppColors.statusInfo,
-      ),
-      _MetricItem(
-        label: 'Completed cases',
-        value: metrics.completedCases,
-        icon: Icons.task_alt_rounded,
-        accent: AppColors.statusSuccess,
-      ),
-    ];
-
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        const double spacing = 12;
-        final double tileWidth =
-            (constraints.maxWidth - (spacing * (crossAxisCount - 1))) /
-            crossAxisCount;
-
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children:
-              items.map((_MetricItem item) {
-                return SizedBox(
-                  width: tileWidth,
-                  child: _MetricCard(item: item),
-                );
-              }).toList(),
-        );
-      },
-    );
-  }
-
-  Widget _buildRecentPatientsCard(
-    BuildContext context,
-    AsyncValue<List<Patient>> patientsAsync,
-  ) {
-    final ThemeData theme = Theme.of(context);
-    return ClinicalCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  'Recently accessed patients',
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              TextButton(
-                onPressed: () => context.go('/patients'),
-                child: const Text('View all'),
-              ),
-            ],
-          ),
-          const Divider(height: 16),
-          patientsAsync.when(
-            loading:
-                () => const ClinicalLoadingState(
-                  label: 'Loading recent patients...',
-                ),
-            error:
-                (Object err, _) => ClinicalErrorState(
-                  title: 'Could not load patients',
-                  message: '$err',
-                ),
-            data: (List<Patient> list) {
-              if (list.isEmpty) {
-                return ClinicalEmptyState(
-                  icon: Icons.person_add_outlined,
-                  title: 'No patients registered yet',
-                  message:
-                      'Patient records persist offline in local SQLite with '
-                      'unique PO-YYYY-NNNNNN IDs, consents, and audit logs.',
-                  actionLabel: 'Register patient',
-                  onAction: () => context.go('/patients/new'),
-                );
-              }
-              return Column(
-                children:
-                    list.map((Patient p) {
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: CircleAvatar(
-                          backgroundColor: theme.colorScheme.primaryContainer,
-                          foregroundColor: theme.colorScheme.primary,
-                          child: Text(
-                            p.fullName.isNotEmpty
-                                ? p.fullName[0].toUpperCase()
-                                : '?',
-                          ),
-                        ),
-                        title: Text(
-                          p.fullName,
-                          style: theme.textTheme.bodyLarge,
-                        ),
-                        subtitle: Text(
-                          p.patientNumber,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontFeatures: AppTypography.tabularFigures,
-                          ),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => context.go('/patients/${p.id}'),
-                      );
-                    }).toList(),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSyncStatusCard(
-    BuildContext context,
-    AsyncValue<SyncSummary> syncAsync,
-  ) {
-    final ThemeData theme = Theme.of(context);
-    final SyncSummary summary = syncAsync.valueOrNull ?? SyncSummary.empty;
-    final DateFormat fmt = DateFormat('d MMM yyyy, HH:mm');
-    final String lastSyncText =
-        summary.lastSyncedAt == null
-            ? 'Not yet synchronized (local-only mode)'
-            : fmt.format(summary.lastSyncedAt!.toLocal());
-
-    return ClinicalCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Icon(Icons.sync_rounded, color: theme.colorScheme.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Synchronization status',
-                  style: theme.textTheme.titleMedium,
-                ),
-              ),
-              const OfflineStatusBanner(),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text('Last sync: $lastSyncText', style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              _MiniCountChip(
-                label: 'Pending',
-                value: summary.pendingCount,
-                color:
-                    summary.pendingCount > 0
-                        ? AppColors.statusWarning
-                        : theme.colorScheme.primary,
-              ),
-              const SizedBox(width: 10),
-              _MiniCountChip(
-                label: 'Failed',
-                value: summary.failedCount,
-                color:
-                    summary.failedCount > 0
-                        ? AppColors.statusDanger
-                        : theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 10),
-              _MiniCountChip(
-                label: 'Conflicts',
-                value: summary.conflictCount,
-                color:
-                    summary.conflictCount > 0
-                        ? AppColors.statusDanger
-                        : theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _isSyncing ? null : _handleSync,
-              icon: const Icon(Icons.sync_rounded, size: 18),
-              label: Text(_isSyncing ? 'Checking...' : 'Check sync status'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton(
-              onPressed: () => context.go('/settings/sync'),
-              child: const Text('Open Sync Center'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecentActivityCard(
-    BuildContext context,
-    AsyncValue<List<AuditLog>> activityAsync,
-  ) {
-    final ThemeData theme = Theme.of(context);
-    final DateFormat fmt = DateFormat('d MMM, HH:mm');
-
-    return ClinicalCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text('Recent activities', style: theme.textTheme.titleMedium),
-          const Divider(height: 16),
-          activityAsync.when(
-            loading:
-                () => const ClinicalLoadingState(
-                  label: 'Loading audit activity...',
-                ),
-            error:
-                (Object err, _) => ClinicalErrorState(
-                  title: 'Could not load activities',
-                  message: '$err',
-                ),
-            data: (List<AuditLog> items) {
-              if (items.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'No clinical activity recorded yet. Every create, edit, '
-                    'and status transition will appear here with timestamps.',
-                  ),
-                );
-              }
-              return Column(
-                children:
-                    items.map((AuditLog log) {
-                      return ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          Icons.history_rounded,
-                          size: 18,
-                          color: theme.colorScheme.primary,
-                        ),
-                        title: Text(
-                          log.summary,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        subtitle: Text(
-                          fmt.format(log.createdAt.toLocal()),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      );
-                    }).toList(),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _QuickActionTile extends StatelessWidget {
-  const _QuickActionTile({
-    required this.icon,
-    required this.label,
+class _NoteRecordCard extends StatelessWidget {
+  const _NoteRecordCard({
+    required this.item,
+    required this.updatedLabel,
     required this.onTap,
-    this.isPrimary = false,
   });
 
-  final IconData icon;
-  final String label;
+  final CaseListItem item;
+  final String updatedLabel;
   final VoidCallback onTap;
-  final bool isPrimary;
-
-  @override
-  Widget build(BuildContext context) {
-    if (isPrimary) {
-      return FilledButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 18),
-        label: Text(label),
-      );
-    }
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 18),
-      label: Text(label),
-    );
-  }
-}
-
-class _MetricItem {
-  const _MetricItem({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.accent,
-  });
-
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color? accent;
-}
-
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.item});
-
-  final _MetricItem item;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final Color iconColor = item.accent ?? theme.colorScheme.onSurfaceVariant;
+    final c = item.clinicalCase;
+    final bool isProsthetic = c.domain == 'prosthetics';
+    final CaseStatus st = CaseStatus.fromValue(c.status);
+    final Color statusColor =
+        CaseStatus.completedValues.contains(c.status)
+            ? AppColors.statusSuccess
+            : CaseStatus.awaitingFittingValues.contains(c.status)
+            ? AppColors.statusInfo
+            : c.status == 'fabrication'
+            ? AppColors.statusWarning
+            : theme.colorScheme.primary;
 
     return ClinicalCard(
       padding: const EdgeInsets.all(14),
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
-              Icon(item.icon, size: 18, color: iconColor),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: statusColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  item.label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w500,
+                  item.patient.fullName,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              Text(
+                c.laterality.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Text(
-            '${item.value}',
-            style: theme.textTheme.displaySmall?.copyWith(
-              fontFeatures: AppTypography.tabularFigures,
+            item.displayDevice,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w500,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (c.diagnosis != null &&
+              c.diagnosis!.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 2),
+            Text(
+              c.diagnosis!.trim(),
+              style: theme.textTheme.bodySmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color:
+                      isProsthetic
+                          ? theme.colorScheme.primaryContainer
+                          : AppColors.statusInfo.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  st.label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: statusColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '${c.jobNumber} • $updatedLabel',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    fontFeatures: AppTypography.tabularFigures,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -714,12 +531,8 @@ class _MetricCard extends StatelessWidget {
   }
 }
 
-class _MiniCountChip extends StatelessWidget {
-  const _MiniCountChip({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
+class _CompactStatPill extends StatelessWidget {
+  const _CompactStatPill(this.label, this.value, this.color);
 
   final String label;
   final int value;
@@ -727,28 +540,92 @@ class _MiniCountChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 2),
-            Text(
-              '$value',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: color,
-                fontFeatures: AppTypography.tabularFigures,
-              ),
+    final ThemeData theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            '$value',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w800,
+              fontFeatures: AppTypography.tabularFigures,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 5),
+          Text(label, style: theme.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyncFooterCard extends StatelessWidget {
+  const _SyncFooterCard({
+    required this.summary,
+    required this.isSyncing,
+    required this.onSync,
+    required this.onOpenSyncCenter,
+  });
+
+  final SyncSummary summary;
+  final bool isSyncing;
+  final VoidCallback onSync;
+  final VoidCallback onOpenSyncCenter;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return ClinicalCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.sync_rounded,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Pending: ${summary.pendingCount} • Failed: ${summary.failedCount} • Conflicts: ${summary.conflictCount}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontFeatures: AppTypography.tabularFigures,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.end,
+            children: <Widget>[
+              TextButton(
+                onPressed: isSyncing ? null : onSync,
+                child: Text(isSyncing ? 'Checking...' : 'Check sync status'),
+              ),
+              TextButton(
+                onPressed: onOpenSyncCenter,
+                child: const Text('Open Sync Center'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../features/authentication/presentation/auth_screen.dart';
 import '../features/cases/presentation/case_detail_screen.dart';
 import '../features/cases/presentation/case_form_screen.dart';
 import '../features/cases/presentation/cases_screen.dart';
+import '../features/cases/presentation/clinical_record_sheet_screen.dart';
 import '../features/cases/presentation/device_library_screen.dart';
 import '../features/clinical_assessment/presentation/clinical_workspace_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
@@ -47,6 +48,23 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                 builder:
                     (BuildContext context, GoRouterState state) =>
                         const DashboardScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'records/new',
+                    name: 'record_new',
+                    builder:
+                        (BuildContext context, GoRouterState state) =>
+                            const ClinicalRecordSheetScreen(),
+                  ),
+                  GoRoute(
+                    path: 'records/:caseId',
+                    name: 'record_open',
+                    builder: (BuildContext context, GoRouterState state) {
+                      final String caseId = state.pathParameters['caseId']!;
+                      return ClinicalRecordSheetScreen(caseId: caseId);
+                    },
+                  ),
+                ],
               ),
             ],
           ),

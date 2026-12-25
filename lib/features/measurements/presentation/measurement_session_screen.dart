@@ -355,6 +355,11 @@ class _MeasurementSessionScreenState
               onPressed: () => context.go('/cases/${c.id}'),
             ),
             actions: <Widget>[
+              TextButton.icon(
+                onPressed: () => context.go('/dashboard/records/${c.id}'),
+                icon: const Icon(Icons.draw_outlined, size: 16),
+                label: const Text('Diagram sheet'),
+              ),
               if (_step == 1)
                 TextButton(
                   onPressed: () => setState(() => _step = 2),

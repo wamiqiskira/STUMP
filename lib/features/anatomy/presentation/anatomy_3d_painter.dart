@@ -43,7 +43,9 @@ class RenderedAnatomyPath {
   final int colorValue;
 }
 
-/// True perspective 3D anatomical CustomPainter (zero WebView overhead, 60 FPS offline).
+/// Upgraded Ottobock-inspired 3D anatomical wireframe + skeletal perspective renderer.
+/// Features tapered volumetric contours, longitudinal & elliptical mesh ribs,
+/// bone cores, and **1-inch circumferential measurement level ruler ticks**.
 class Anatomy3dPainter extends CustomPainter {
   const Anatomy3dPainter({
     required this.modelId,
@@ -86,7 +88,6 @@ class Anatomy3dPainter extends CustomPainter {
     final double scale = math.min(size.width, size.height) * 0.42 * camera.zoom;
     final double rx = (screenPos.dx - (size.width / 2) - camera.panX) / scale;
     final double ry = -(screenPos.dy - (size.height / 2) - camera.panY) / scale;
-    // Inverse pitch then inverse yaw
     final double cosP = math.cos(-camera.pitch);
     final double sinP = math.sin(-camera.pitch);
     final double y1 = ry * cosP;
@@ -103,12 +104,13 @@ class Anatomy3dPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     _paintReferenceGrid(canvas, size);
+    _paintOneInchLevelRuler(canvas, size);
 
     final List<AnatomySegment> segments = ProceduralAnatomyMesh.segmentsFor(
       modelId,
     );
 
-    // Painter's algorithm depth sort (back-to-front)
+    // Depth-sorted segments (back-to-front)
     final List<AnatomySegment> sorted = List<AnatomySegment>.from(segments)
       ..sort((AnatomySegment a, AnatomySegment b) {
         final double da = (_depthOf(a.start) + _depthOf(a.end)) / 2;
@@ -124,57 +126,10 @@ class Anatomy3dPainter extends CustomPainter {
           sideFilter != 'all' &&
           seg.side != 'midline' &&
           seg.side != sideFilter;
-      final Offset p1 = project(seg.start, camera, size);
-      final Offset p2 = project(seg.end, camera, size);
-      final double midDepth = (_depthOf(seg.start) + _depthOf(seg.end)) / 2;
-      final double shade = (0.72 + (midDepth * 0.35)).clamp(0.45, 1.15);
-
-      Color fill = Color(seg.colorValue);
-      if (isDark) {
-        fill = Color.lerp(const Color(0xFF334155), fill, 0.45)!;
-      }
-      fill = Color.fromARGB(
-        dimmed ? 55 : 235,
-        (fill.r * 255 * shade).clamp(0, 255).toInt(),
-        (fill.g * 255 * shade).clamp(0, 255).toInt(),
-        (fill.b * 255 * shade).clamp(0, 255).toInt(),
-      );
-
-      final double r1 = seg.radiusStart * baseScale;
-      final double r2 = seg.radiusEnd * baseScale;
-      final double avgWidth = (r1 + r2);
-
-      // Draw volumetric shaded limb capsule
-      final Paint bodyPaint =
-          Paint()
-            ..color = fill
-            ..strokeWidth = avgWidth
-            ..strokeCap = StrokeCap.round
-            ..style = PaintingStyle.stroke;
-      canvas.drawLine(p1, p2, bodyPaint);
-
-      // Subtle rim / contour outline
-      final Paint rimPaint =
-          Paint()
-            ..color = (isDark ? Colors.white : const Color(0xFF0F172A))
-                .withValues(alpha: dimmed ? 0.08 : 0.16)
-            ..strokeWidth = 1.0
-            ..style = PaintingStyle.stroke;
-      canvas.drawLine(p1, p2, rimPaint);
-
-      // Centerline anatomical axis cue
-      if (!dimmed) {
-        canvas.drawLine(
-          p1,
-          p2,
-          Paint()
-            ..color = const Color(0xFF0F766E).withValues(alpha: 0.25)
-            ..strokeWidth = 1.2,
-        );
-      }
+      _paintWireframeSegment(canvas, size, seg, baseScale, dimmed);
     }
 
-    // Circumferential measurement plane visualization (Part 10.4)
+    // Active circumferential plane ring
     if (circumferencePlaneY != null) {
       _paintCircumferentialPlane(canvas, size, circumferencePlaneY!);
     }
@@ -210,7 +165,7 @@ class Anatomy3dPainter extends CustomPainter {
       }
     }
 
-    // Anatomical landmarks (depth-sorted)
+    // Anatomical landmarks
     if (showLandmarks) {
       final List<RenderedLandmark> sortedLm = List<RenderedLandmark>.from(
         landmarks,
@@ -226,7 +181,7 @@ class Anatomy3dPainter extends CustomPainter {
                 : lm.isCustom
                 ? const Color(0xFF2563EB)
                 : const Color(0xFF0F766E);
-        final double radius = lm.isHighlighted || lm.isSelected ? 8.5 : 6.0;
+        final double radius = lm.isHighlighted || lm.isSelected ? 8.0 : 5.5;
 
         canvas.drawCircle(pos, radius, Paint()..color = dotColor);
         canvas.drawCircle(
@@ -234,7 +189,7 @@ class Anatomy3dPainter extends CustomPainter {
           radius,
           Paint()
             ..color = Colors.white
-            ..strokeWidth = 2.0
+            ..strokeWidth = 1.8
             ..style = PaintingStyle.stroke,
         );
         if (lm.isHighlighted || lm.isSelected || lm.isCustom) {
@@ -244,11 +199,150 @@ class Anatomy3dPainter extends CustomPainter {
     }
   }
 
+  /// Renders Ottobock-inspired tapered outer wireframe shell + internal bone core.
+  void _paintWireframeSegment(
+    Canvas canvas,
+    Size size,
+    AnatomySegment seg,
+    double baseScale,
+    bool dimmed,
+  ) {
+    final double alpha = dimmed ? 0.16 : 0.88;
+    final Offset p1 = project(seg.start, camera, size);
+    final Offset p2 = project(seg.end, camera, size);
+    final double dx = p2.dx - p1.dx;
+    final double dy = p2.dy - p1.dy;
+    final double len = math.sqrt(dx * dx + dy * dy);
+    if (len < 1.0) return;
+    final double nx = -dy / len;
+    final double ny = dx / len;
+    final double r1 = seg.radiusStart * baseScale * 0.56;
+    final double r2 = seg.radiusEnd * baseScale * 0.56;
+
+    // 1. Translucent tapered outer tissue shell
+    final Path shell =
+        Path()
+          ..moveTo(p1.dx + nx * r1, p1.dy + ny * r1)
+          ..lineTo(p2.dx + nx * r2, p2.dy + ny * r2)
+          ..lineTo(p2.dx - nx * r2, p2.dy - ny * r2)
+          ..lineTo(p1.dx - nx * r1, p1.dy - ny * r1)
+          ..close();
+
+    canvas.drawPath(
+      shell,
+      Paint()
+        ..color = (isDark ? const Color(0xFF334155) : const Color(0xFFF1F5F9))
+            .withValues(alpha: dimmed ? 0.10 : 0.62),
+    );
+
+    // 2. Internal anatomical bone core (ivory shaded shaft)
+    final Paint boneCore =
+        Paint()
+          ..color = const Color(0xFFE5DDD0).withValues(alpha: alpha)
+          ..strokeWidth = math.max(3.5, (r1 + r2) * 0.24)
+          ..strokeCap = StrokeCap.round;
+    canvas.drawLine(p1, p2, boneCore);
+    canvas.drawLine(
+      p1,
+      p2,
+      Paint()
+        ..color = const Color(0xFF8C8478).withValues(alpha: alpha * 0.72)
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 3. Circumferential wireframe rings along segment (every ~1-inch visual slice)
+    final Paint ribPaint =
+        Paint()
+          ..color = (isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569))
+              .withValues(alpha: dimmed ? 0.08 : 0.34)
+          ..strokeWidth = 0.9
+          ..style = PaintingStyle.stroke;
+
+    const int rings = 6;
+    for (int i = 0; i <= rings; i++) {
+      final double t = i / rings;
+      final Vec3 center = Vec3(
+        seg.start.x + (seg.end.x - seg.start.x) * t,
+        seg.start.y + (seg.end.y - seg.start.y) * t,
+        seg.start.z + (seg.end.z - seg.start.z) * t,
+      );
+      final double rWorld =
+          (seg.radiusStart + (seg.radiusEnd - seg.radiusStart) * t) * 0.56;
+      final Path ring = Path();
+      const int segs = 16;
+      for (int k = 0; k <= segs; k++) {
+        final double a = (k / segs) * math.pi * 2;
+        final Offset pt = project(
+          Vec3(
+            center.x + math.cos(a) * rWorld,
+            center.y,
+            center.z + math.sin(a) * rWorld,
+          ),
+          camera,
+          size,
+        );
+        if (k == 0) {
+          ring.moveTo(pt.dx, pt.dy);
+        } else {
+          ring.lineTo(pt.dx, pt.dy);
+        }
+      }
+      canvas.drawPath(ring, ribPaint);
+    }
+
+    // 4. Longitudinal wireframe meridians
+    for (final double f in const <double>[-1.0, -0.5, 0.5, 1.0]) {
+      canvas.drawLine(
+        Offset(p1.dx + nx * r1 * f, p1.dy + ny * r1 * f),
+        Offset(p2.dx + nx * r2 * f, p2.dy + ny * r2 * f),
+        ribPaint,
+      );
+    }
+  }
+
+  /// Vertical 1-inch level ruler ticks along the left margin of the 3D viewport.
+  void _paintOneInchLevelRuler(Canvas canvas, Size size) {
+    final Paint tickPaint =
+        Paint()
+          ..color = (isDark ? Colors.white : const Color(0xFF0F172A))
+              .withValues(alpha: 0.25)
+          ..strokeWidth = 1.0;
+
+    final double xBase = 26;
+    canvas.drawLine(
+      Offset(xBase, size.height * 0.14),
+      Offset(xBase, size.height * 0.86),
+      tickPaint,
+    );
+
+    const int inchCount = 12;
+    for (int i = 0; i <= inchCount; i++) {
+      final double y = size.height * (0.14 + (i / inchCount) * (0.86 - 0.14));
+      canvas.drawLine(Offset(xBase, y), Offset(xBase + 8, y), tickPaint);
+      if (i % 2 == 0) {
+        final TextPainter tp = TextPainter(
+          text: TextSpan(
+            text: '$i"',
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w600,
+              color: (isDark ? Colors.white : const Color(0xFF334155))
+                  .withValues(alpha: 0.65),
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, Offset(xBase - tp.width - 3, y - tp.height / 2));
+      }
+    }
+  }
+
   void _paintReferenceGrid(Canvas canvas, Size size) {
     final Paint gridPaint =
         Paint()
           ..color = (isDark ? Colors.white : Colors.black).withValues(
-            alpha: 0.06,
+            alpha: 0.05,
           )
           ..strokeWidth = 1.0;
     const double y = -0.88;

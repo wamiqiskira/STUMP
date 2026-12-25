@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `v1.0.0-rc.2` — **Phases 0–13 complete + Bring Your Own ChatGPT (SIWC) token sharing.** All 12 core clinical workstation modules operate offline-first with OAuth 2.0 + PKCE `Sign in with ChatGPT` (`chatgpt.tokens.use.direct`) for AI history taking (zero native OpenAI model key required). See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
+> **Current Status:** `v1.1.0-beta.1` — **Phases 0–13 complete + BYO ChatGPT (SIWC) + Ottobock-Style 1-Inch Diagrams + Unified Single-Page Clinical Record + Notes-Style Home.** All 12 core clinical workstation modules operate offline-first with responsive phone/tablet layouts and zero native OpenAI keys required. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## What P&O Clinical Studio Is
 

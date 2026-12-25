@@ -454,6 +454,15 @@ class CaseDetailScreen extends ConsumerWidget {
                         spacing: 10,
                         runSpacing: 10,
                         children: <Widget>[
+                          FilledButton.icon(
+                            onPressed:
+                                () => context.go('/dashboard/records/${c.id}'),
+                            icon: const Icon(
+                              Icons.assignment_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Unified diagram sheet'),
+                          ),
                           FilledButton.tonalIcon(
                             onPressed:
                                 () => context.go('/cases/${c.id}/measurements'),

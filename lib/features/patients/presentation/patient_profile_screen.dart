@@ -607,8 +607,22 @@ class _CasesTab extends ConsumerWidget {
                       subtitle: Text(
                         '${c.deviceNameSnapshot ?? c.domain} • ${AnatomicalRegion.fromValue(c.anatomicalRegion).label} • ${c.laterality}',
                       ),
-                      trailing: Chip(
-                        label: Text(CaseStatus.fromValue(c.status).label),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          IconButton(
+                            tooltip: 'Open unified sheet',
+                            icon: const Icon(
+                              Icons.assignment_ind_outlined,
+                              size: 20,
+                            ),
+                            onPressed:
+                                () => context.go('/dashboard/records/${c.id}'),
+                          ),
+                          Chip(
+                            label: Text(CaseStatus.fromValue(c.status).label),
+                          ),
+                        ],
                       ),
                     ),
                   ),

@@ -189,14 +189,32 @@ class PdfReportService {
       case PdfReportType.prostheticAssessment:
         return _keyValueSection('Prosthetic assessment', b.prostheticFindings);
       case PdfReportType.measurementSheet:
+        final List<ReportMeasurementRow> sorted =
+            List<ReportMeasurementRow>.from(b.measurements)..sort((a, z) {
+              final bool aCirc = a.name.contains('Circ @');
+              final bool zCirc = z.name.contains('Circ @');
+              if (aCirc != zCirc) return aCirc ? -1 : 1;
+              if (aCirc && zCirc) {
+                final double aOff = _extractStationOffset(a.name);
+                final double zOff = _extractStationOffset(z.name);
+                return aOff.compareTo(zOff);
+              }
+              return a.name.compareTo(z.name);
+            });
+        final List<ReportMeasurementRow> circRows =
+            sorted.where((m) => m.name.contains('Circ @')).toList();
         return <pw.Widget>[
           _sectionTitle('Measurement sheet'),
-          if (b.measurements.isEmpty)
+          if (sorted.isEmpty)
             pw.Text(
               'No measurements recorded yet.',
               style: const pw.TextStyle(fontSize: 9),
             )
-          else
+          else ...<pw.Widget>[
+            if (circRows.length >= 2) ...<pw.Widget>[
+              _buildCircProfileChart(circRows),
+              pw.SizedBox(height: 10),
+            ],
             pw.TableHelper.fromTextArray(
               headerStyle: const pw.TextStyle(
                 fontWeight: pw.FontWeight.bold,
@@ -212,7 +230,7 @@ class PdfReportService {
                 'Method',
               ],
               data:
-                  b.measurements
+                  sorted
                       .map(
                         (m) => <String>[
                           m.name,
@@ -224,6 +242,7 @@ class PdfReportService {
                       )
                       .toList(),
             ),
+          ],
         ];
       case PdfReportType.bilateralComparison:
         final Map<String, Map<String, String>> grouped =
@@ -434,6 +453,98 @@ class PdfReportService {
         border: pw.Border(top: pw.BorderSide(color: PdfColors.grey600)),
       ),
       child: pw.Text(label, style: const pw.TextStyle(fontSize: 9)),
+    );
+  }
+
+  /// Extracts numerical offset from names like `Below knee (BK) Circ @ 3"`.
+  double _extractStationOffset(String name) {
+    final Match? m = RegExp(r'@\s*([0-9]+(?:\.[0-9]+)?)').firstMatch(name);
+    if (m == null) return 9999;
+    return double.tryParse(m.group(1)!) ?? 9999;
+  }
+
+  /// Printable vector horizontal bar profile of circumferential station levels.
+  pw.Widget _buildCircProfileChart(List<ReportMeasurementRow> rows) {
+    double maxVal = 1.0;
+    for (final ReportMeasurementRow r in rows) {
+      final double v = double.tryParse(r.value) ?? 0.0;
+      if (v > maxVal) maxVal = v;
+    }
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(8),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColors.grey300),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: <pw.Widget>[
+          pw.Text(
+            'Circumferential station profile',
+            style: const pw.TextStyle(
+              fontSize: 9,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.teal800,
+            ),
+          ),
+          pw.SizedBox(height: 6),
+          ...rows.map((ReportMeasurementRow r) {
+            final double v = double.tryParse(r.value) ?? 0.0;
+            final double frac = (v / maxVal).clamp(0.05, 1.0);
+            final String shortLabel =
+                r.name.contains('@')
+                    ? r.name.substring(r.name.indexOf('@') + 1).trim()
+                    : r.name;
+            return pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 3),
+              child: pw.Row(
+                children: <pw.Widget>[
+                  pw.SizedBox(
+                    width: 96,
+                    child: pw.Text(
+                      '$shortLabel (${r.side})',
+                      style: const pw.TextStyle(fontSize: 8),
+                    ),
+                  ),
+                  pw.Expanded(
+                    child: pw.LayoutBuilder(
+                      builder: (pw.Context ctx, pw.BoxConstraints? bc) {
+                        final double maxW = bc?.maxWidth ?? 200;
+                        return pw.Stack(
+                          children: <pw.Widget>[
+                            pw.Container(
+                              height: 9,
+                              width: maxW,
+                              color: PdfColors.grey100,
+                            ),
+                            pw.Container(
+                              height: 9,
+                              width: maxW * frac,
+                              color: PdfColors.teal600,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  pw.SizedBox(width: 6),
+                  pw.SizedBox(
+                    width: 52,
+                    child: pw.Text(
+                      '${r.value} ${r.unit}',
+                      textAlign: pw.TextAlign.right,
+                      style: const pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
     );
   }
 }

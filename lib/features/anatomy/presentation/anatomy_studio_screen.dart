@@ -375,18 +375,20 @@ class _AnatomyStudioScreenState extends ConsumerState<AnatomyStudioScreen> {
                           );
                         });
                       },
-                      child: CustomPaint(
-                        key: const ValueKey<String>('anatomy_3d_canvas'),
-                        size: size,
-                        painter: Anatomy3dPainter(
-                          modelId: _modelId,
-                          camera: _camera,
-                          landmarks: renderedLandmarks,
-                          paths: renderedPaths,
-                          showLandmarks: _showLandmarks,
-                          sideFilter: _sideFilter,
-                          isDark: isDark,
-                          circumferencePlaneY: _showPlane ? _planeY : null,
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          key: const ValueKey<String>('anatomy_3d_canvas'),
+                          size: size,
+                          painter: Anatomy3dPainter(
+                            modelId: _modelId,
+                            camera: _camera,
+                            landmarks: renderedLandmarks,
+                            paths: renderedPaths,
+                            showLandmarks: _showLandmarks,
+                            sideFilter: _sideFilter,
+                            isDark: isDark,
+                            circumferencePlaneY: _showPlane ? _planeY : null,
+                          ),
                         ),
                       ),
                     );

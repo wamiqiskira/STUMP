@@ -77,7 +77,7 @@ void main() {
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.text('Offline'), findsWidgets);
       expect(find.text('Asha Synthetic'), findsOneWidget);
-      expect(find.text('Total patients'), findsOneWidget);
+      expect(find.text('Patients'), findsWidgets);
 
       // Navigate to Settings and toggle Dark theme.
       await tester.tap(find.text('Settings'));

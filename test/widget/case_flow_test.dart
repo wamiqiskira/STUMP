@@ -50,8 +50,12 @@ void main() {
       await tester.pumpAndSettle();
 
       try {
-        // Dashboard -> Create case.
-        await tester.tap(find.widgetWithText(OutlinedButton, 'Create case'));
+        // Navigate Cases -> Create case.
+        await tester.tap(find.text('Cases').first);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, 'Create case').first,
+        );
         await tester.pump(const Duration(milliseconds: 100));
         await tester.pumpAndSettle();
 

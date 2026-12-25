@@ -513,15 +513,17 @@ class _PhotoAnnotationScreenState extends ConsumerState<PhotoAnnotationScreen> {
                                             ),
                                           ),
                                 ),
-                                CustomPaint(
-                                  key: const ValueKey<String>(
-                                    'annotation_canvas',
-                                  ),
-                                  painter: PhotoAnnotationPainter(
-                                    elements: _history.elements,
-                                    activeElement: _activeElement,
-                                    pendingAnglePoints: _pendingAnglePoints,
-                                    pendingColorValue: _colorValue,
+                                RepaintBoundary(
+                                  child: CustomPaint(
+                                    key: const ValueKey<String>(
+                                      'annotation_canvas',
+                                    ),
+                                    painter: PhotoAnnotationPainter(
+                                      elements: _history.elements,
+                                      activeElement: _activeElement,
+                                      pendingAnglePoints: _pendingAnglePoints,
+                                      pendingColorValue: _colorValue,
+                                    ),
                                   ),
                                 ),
                               ],

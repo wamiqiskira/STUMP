@@ -2,6 +2,29 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.1.0-beta.1] — 2026-12-25
+
+### Added (Ottobock-Style Diagrams, Unified Single-Page Sheet & Notes-Style Home)
+- **Apple Notes–Style Home Screen (`DashboardScreen`):** All past patient case records appear immediately on the Home Screen in responsive cards (1/2/3 columns) with instant search, 1-row filter chips (`All records`, `Prosthetics`, `Orthotics`, `Active`, `In fabrication`, `Awaiting fitting`, `Completed`), compact live stat pills, prominent **`New record`** button + FAB, and a phone-safe sync footer bar.
+- **Unified Single-Page Clinical Record Sheet (`ClinicalRecordSheetScreen`):** New `/dashboard/records/new` and `/dashboard/records/:caseId` routes unite Patient registration + Device selection + Consents + Optional DOB/Height/Weight + Ottobock 1-inch Diagrams + Clinic Paper Sketchpad + Quick Notes + History & BYO ChatGPT (SIWC) + Photo strip + Fabrication/PDF links on **one long scrolling page** with sticky section jump chips and atomic offline saving.
+  - Preserves all pre-existing untouched `Patient` & `Case` fields (`email`, `address`, `heightCm`, `weightKg`, `medicalHistory`, `designJson`, `referralInfo`, `priority`, `notes`, etc.) when updating existing records.
+  - Displays a live **Recorded measurements summary strip** right below the diagrams.
+- **Ottobock-Style Interactive Diagrams (`OttobockCircumferentialPainter`, `OttobockLongitudinalPainter`, `InteractiveMeasurementDiagrams`):**
+  - Covers all **5 anatomical families**: Below Knee (BK), Above Knee (AK), Upper Limb (BE/AE), Lower Limb Orthotic (AFO/KAFO), and Spinal/Trunk (TLSO/LSO) — each with tailored ivory skeletal illustrations inside a curved translucent wireframe mesh.
+  - **1-inch circumferential station levels** (default 7 levels, adjustable 4–12, switchable `1 in` / `2 cm` / `2.5 cm`, `in` / `cm` / `mm` lossless storage in `mm`), with **pixel-aligned rounded pill inputs directly beneath vertical callout stems** (horizontal scroll strip on phones so alignment never breaks).
+  - **Bilateral Sound vs Affected longitudinal standing view** with crisp I-beam vertical dimension brackets, AP/ML calliper diameters, and **live auto-calculated deltas** (`Outer height Δ`, `Segment Δ`, proximal-to-distal taper / flare).
+- **Clinic Paper Sketchpad (`ClinicalSketchpadWidget`):** Freehand rough-diagram paper canvas with 7 outline backgrounds, pen / length arrow / circumference ring / label pin / eraser, undo/redo/clear, `didUpdateWidget` doc syncing, and offline persistence into `anatomical_annotations` (`clinical_sketch`).
+- **Upgraded 3D Anatomy Painter:** Contoured translucent wireframe shell, ivory bone cores, mesh ribs, and **vertical 1-inch ruler ticks (`0"`–`12"`)**.
+- **Printable PDF 1-Inch Profile Chart (`PdfReportService`):** Sorts `Circ @` rows numerically first in `measurementSheet` and renders a clean vector horizontal station profile bar chart when 2+ stations are present.
+- **Navigation wiring:** Added `Unified diagram sheet` button on `CaseDetailScreen`, `Diagram sheet` action on `MeasurementSessionScreen`, and quick-open icon button on `PatientProfileScreen` `_CasesTab`.
+
+### Optimized & Verified
+- Added **7 idempotent SQLite performance indexes** inside `AppDatabase.beforeOpen` (`idx_patients_name`, `idx_patients_number`, `idx_cases_patient_updated`, `idx_cases_status`, `idx_measurements_case_lat`, `idx_audit_entity_time`, `idx_sync_ops_state_time`).
+- Reused `Paint` allocations inside painter hot loops and wrapped `CustomPaint` canvases in `RepaintBoundary`.
+- Fixed narrow phone (`390×844`) layout overflows across `_NoteRecordCard`, `_SyncFooterCard`, `InteractiveMeasurementDiagrams`, and `ClinicalRecordSheetScreen`.
+- Added unit & widget tests: `anatomical_diagram_test.dart` (4 tests incl. left/right `screenXFraction` symmetry), `performance_indexes_test.dart`, `phone_responsive_overflow_test.dart`, and `unified_record_flow_test.dart` (incl. full data-preservation regression test).
+- Verification: `0` secrets found, `155 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`69 passed, 0 failed`**, Release APK **`70.83 MB`** (SHA-256 `599d26381b04670bb4a64e34c4184d9330784b34502acd89f14de45a46791749`).
+
 ## [1.0.0-rc.2] — 2026-12-25
 
 ### Changed (Bring Your Own ChatGPT — Sign in with ChatGPT / SIWC Token Sharing)

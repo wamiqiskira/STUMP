@@ -100,6 +100,19 @@ class AppDatabase extends _$AppDatabase {
     },
     beforeOpen: (OpeningDetails details) async {
       await customStatement('PRAGMA foreign_keys = ON;');
+      // Idempotent performance indexes for instant Notes-style feed & queries.
+      const List<String> indexes = <String>[
+        'CREATE INDEX IF NOT EXISTS idx_patients_name ON patients (full_name);',
+        'CREATE INDEX IF NOT EXISTS idx_patients_number ON patients (patient_number);',
+        'CREATE INDEX IF NOT EXISTS idx_cases_patient_updated ON cases (patient_id, updated_at DESC);',
+        'CREATE INDEX IF NOT EXISTS idx_cases_status ON cases (status);',
+        'CREATE INDEX IF NOT EXISTS idx_measurements_case_lat ON measurements (case_id, laterality);',
+        'CREATE INDEX IF NOT EXISTS idx_audit_entity_time ON audit_logs (entity_type, entity_id, created_at DESC);',
+        'CREATE INDEX IF NOT EXISTS idx_sync_ops_state_time ON sync_operations (sync_state, created_at ASC);',
+      ];
+      for (final String sql in indexes) {
+        await customStatement(sql);
+      }
     },
   );
 }

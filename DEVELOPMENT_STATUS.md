@@ -1,8 +1,8 @@
 # Development Status — P&O Clinical Studio
 
-_Last updated: 2026-12-25 (**`v1.0.0-rc.2` — Phases 0–13 Complete + BYO ChatGPT SIWC**)_
+_Last updated: 2026-12-25 (**`v1.1.0-beta.1` — Ottobock-Style Diagrams, Unified Record Sheet, Notes Home & Performance Pass**)_
 
-## Completed Phases (0–13)
+## Completed Phases & Milestones
 - **Phase 0 (`v0.1.0-alpha`):** Headless CLI toolchain, docs suite, AGPL-3.0, 39-table PostgreSQL DDL & Drift SQLite schema (`111` SQL `REFERENCES` FKs), sync outbox, CI green.
 - **Phase 1 (`v0.1.0-alpha`):** Light/Dark clinical themes, responsive shell, live offline Dashboard, Settings diagnostics.
 - **Phase 2 (`0.2.0-alpha`, `0d3574f`):** Offline Patient Management (`PO-YYYY-NNNNNN`, 3 consents, search/filter/sort, 9-tab profile, audit diffs).
@@ -16,18 +16,27 @@ _Last updated: 2026-12-25 (**`v1.0.0-rc.2` — Phases 0–13 Complete + BYO Chat
 - **Phase 10 (`0.10.0-alpha`, `7049ce3`):** AI Voice Clinical Interview Assistant (`ai-gateway` Edge Function, `AiDao`, 4 modes, EN/HI/MR, configurable `DRAFT` protocols, zero-secret offline fallback, credit wallet UI, mandatory clinician approval gate).
 - **Phase 11 (`0.11.0-alpha`, `4140837`):** Fabrication & Fitting Lifecycle (`FabricationDao`, all 7 workflow tables, STL/OBJ scan metadata + SHA-256, auto-versioned designs, QC checklist, comfort-scored fitting approvals, delivery & follow-ups, 6-tab `FabricationWorkspaceScreen`).
 - **Phase 12 (`0.12.0-alpha`, `b974037`):** Offline PDF Report Generation (`DocumentsDao`, `PdfReportService` across all 13 templates with clinic header, units, embedded photos, page numbers, signatures, `ReportsScreen`).
-- **Phase 13 (`1.0.0-rc.1`):** Security & secret audit, `file_picker 13.6.3` + `flutter_secure_storage 11.2.0` Built-in Kotlin upgrades, JDK 17 AGP lint workaround, release docs, and verified Release APK.
+- **Phase 13 (`1.0.0-rc.1`, `49ca577`):** Security & secret audit, `file_picker 13.6.3` + `flutter_secure_storage 11.2.0` Built-in Kotlin upgrades, JDK 17 AGP lint workaround, release docs, and verified Release APK.
+- **SIWC Update (`1.0.0-rc.2`, `69b64b5`):** Bring Your Own ChatGPT (`Sign in with ChatGPT`) OAuth 2.0 + PKCE (`S256`) token sharing (`chatgpt.tokens.use.direct`).
+- **UX Redesign & Optimization (`1.1.0-beta.1`):**
+  - Apple Notes–style Home Screen showing all past patient cases with search, filter chips, and compact stat pills.
+  - Unified Single-Page Clinical Record Sheet (`/dashboard/records/new` & `/dashboard/records/:caseId`) combining Patient + Device + Consents + Optional DOB/Height/Weight + Ottobock Diagrams + Clinic Sketchpad + Notes + ChatGPT History + Photos + Fabrication/PDF, preserving all pre-existing untouched `Patient` & `Case` fields.
+  - Ottobock-style interactive diagrams across all 5 P&O families (BK, AK, Upper Limb BE/AE, Lower Limb Orthotic AFO/KAFO, Spinal/Trunk TLSO/LSO) with **1-inch circumferential levels**, pixel-aligned callout pills, **Sound vs Affected bilateral longitudinal I-beam brackets**, AP/ML calliper diameters, and live auto-calculated deltas.
+  - Freehand **Clinic Paper Sketchpad** with 7 outlines, 5 drawing tools, undo/redo/clear, and offline persistence.
+  - Upgraded 3D Anatomy painter with contoured translucent wireframe, ivory bones, and vertical 1-inch ruler ticks (`0"`–`12"`).
+  - PDF `measurementSheet` sorted `Circ @` profile + printable vector horizontal bar chart.
+  - **7 idempotent SQLite performance indexes**, `RepaintBoundary` caching, reused `Paint` instances, and `390×844` phone viewport overflow hardening.
 
-## Final Verification Results (`v1.0.0-rc.2`)
+## Final Verification Results (`v1.1.0-beta.1`)
 | Check | Result |
 | --- | --- |
 | Secret scan (`lib/` & `android/`) | **PASS** — `0` secrets found |
-| `dart format lib test` | **PASS** — `146 files` formatted |
+| `dart format lib test` | **PASS** — `155 files` formatted |
 | `flutter analyze` | **PASS** — `No issues found!` |
 | `SQL_REFERENCES_COUNT` | **PASS** — `111` |
-| `flutter test --timeout 30s -r expanded` | **PASS** — **`61 passed, 0 failed`** |
-| `flutter build apk --release` | **PASS** — **`70.31 MB`** (`73,727,536` bytes) |
-| Release APK SHA-256 | `5889d286cf97b4a7af2d19b517710780aebac5063f667dda21253dffa911fa29` |
+| `flutter test --timeout 30s -r expanded` | **PASS** — **`69 passed, 0 failed`** |
+| `flutter build apk --release` | **PASS** — **`70.83 MB`** (`74,268,732` bytes) |
+| Release APK SHA-256 | `599d26381b04670bb4a64e34c4184d9330784b34502acd89f14de45a46791749` |
 
 ## Pending User Deployment Actions
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for Supabase provisioning, Edge Function deployment (`OPENAI_API_KEY`), `--dart-define` cloud builds, production Android upload keystore, and qualified P&O clinician review of `DRAFT` templates.
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for OpenAI SIWC Client ID registration, optional Supabase provisioning, production Android upload keystore, and qualified P&O clinician review of `DRAFT` templates.
