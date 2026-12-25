@@ -496,6 +496,12 @@ class CaseDetailScreen extends ConsumerWidget {
                             icon: const Icon(Icons.mic_none_rounded, size: 18),
                             label: const Text('AI Interview'),
                           ),
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                () => context.go('/cases/${c.id}/fabrication'),
+                            icon: const Icon(Icons.build_outlined, size: 18),
+                            label: const Text('Fabrication & fitting'),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 16),

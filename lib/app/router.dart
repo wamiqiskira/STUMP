@@ -12,6 +12,7 @@ import '../features/cases/presentation/cases_screen.dart';
 import '../features/cases/presentation/device_library_screen.dart';
 import '../features/clinical_assessment/presentation/clinical_workspace_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
+import '../features/fabrication/presentation/fabrication_workspace_screen.dart';
 import '../features/measurements/presentation/measurement_session_screen.dart';
 import '../features/patients/presentation/patient_form_screen.dart';
 import '../features/patients/presentation/patient_profile_screen.dart';
@@ -135,6 +136,14 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                         builder: (BuildContext context, GoRouterState state) {
                           final String caseId = state.pathParameters['caseId']!;
                           return MeasurementSessionScreen(caseId: caseId);
+                        },
+                      ),
+                      GoRoute(
+                        path: 'fabrication',
+                        name: 'case_fabrication',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          return FabricationWorkspaceScreen(caseId: caseId);
                         },
                       ),
                       GoRoute(

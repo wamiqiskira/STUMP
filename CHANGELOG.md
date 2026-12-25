@@ -2,6 +2,14 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.11.0-alpha] — 2026-12-25
+
+### Added (Phase 11 — Fabrication & Fitting Lifecycle)
+- Added `file_picker` (`11.0.3`), `pdf` (`3.14.0`), and `printing` (`6.0.0`) dependencies cleanly.
+- Added `FabricationDao` (`lib/database/daos/fabrication_dao.dart`) registered in `AppDatabase` covering all **7 workflow tables**: `casting_records`, `scan_records` (STL/OBJ metadata + SHA-256), `design_records` (auto-incrementing `designVersion`), `fabrication_records` (quality checklist), `fitting_records` (comfort 1–10 + clinician approval), `delivery_records`, and `follow_ups` — preserving every historical stage record append-only.
+- Built 6-tab `FabricationWorkspaceScreen` (`/cases/:caseId/fabrication`), wired `"Fabrication & fitting"` button on `CaseDetailScreen`, and updated `PatientProfileScreen` tab copy.
+- Added `test/unit/fabrication_repository_test.dart` (1 comprehensive lifecycle test) and `test/widget/fabrication_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.10.0-alpha] — 2026-12-25
 
 ### Added (Phase 10 — AI Voice Clinical Interview Assistant)

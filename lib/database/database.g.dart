@@ -33173,6 +33173,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final MediaDao mediaDao = MediaDao(this as AppDatabase);
   late final AnatomyDao anatomyDao = AnatomyDao(this as AppDatabase);
   late final AiDao aiDao = AiDao(this as AppDatabase);
+  late final FabricationDao fabricationDao = FabricationDao(
+    this as AppDatabase,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();

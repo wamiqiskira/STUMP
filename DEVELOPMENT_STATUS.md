@@ -1,6 +1,6 @@
 # Development Status — P&O Clinical Studio
 
-_Last updated: 2026-12-25 (Phase 0–10 Complete)_
+_Last updated: 2026-12-25 (Phase 0–11 Complete)_
 
 ## Completed Phases
 - **Phase 0 (`v0.1.0-alpha`):** Headless CLI toolchain, docs suite, AGPL-3.0, 39-table PostgreSQL DDL & Drift SQLite schema (`111` SQL `REFERENCES` FKs), sync outbox, CI green.
@@ -13,20 +13,20 @@ _Last updated: 2026-12-25 (Phase 0–10 Complete)_
 - **Phase 7 (`0.7.0-alpha`, `623e042`):** Interactive 3D Anatomy Studio (`AnatomyDao`, 8 CC0 procedural 3D models, camera presets, model-local custom landmarks, 3D line/plane annotations, template landmark integration).
 - **Phase 8 (`0.8.0-alpha`, `aa0e496`):** Cloud Backend, RLS, Storage & Authentication (`0002_rls_and_storage.sql`, `0003_ai_byok_and_sync_rpc.sql`, `rls_verification.sql`, `SupabaseAuthRepository` + `LocalOfflineAuthRepository`, `AuthScreen`).
 - **Phase 9 (`0.9.0-alpha`, `b5610f3`):** Offline Synchronization Engine (9-step `SyncEngine`, `SupabaseSyncRepository`, idempotent retries, field-level `ConflictResolver`, media upload retention, `SyncCenterScreen`).
-- **Phase 10 (`0.10.0-alpha`):** AI Voice Clinical Interview Assistant (`ai-gateway` Edge Function, `AiDao`, 4 modes, EN/HI/MR, configurable `DRAFT` protocols, zero-secret offline fallback, credit wallet UI, mandatory clinician approval gate).
+- **Phase 10 (`0.10.0-alpha`, `7049ce3`):** AI Voice Clinical Interview Assistant (`ai-gateway` Edge Function, `AiDao`, 4 modes, EN/HI/MR, configurable `DRAFT` protocols, zero-secret offline fallback, credit wallet UI, mandatory clinician approval gate).
+- **Phase 11 (`0.11.0-alpha`):** Fabrication & Fitting Lifecycle (`FabricationDao`, all 7 workflow tables, STL/OBJ scan metadata + SHA-256, auto-versioned designs, QC checklist, comfort-scored fitting approvals, delivery & follow-ups, 6-tab `FabricationWorkspaceScreen`).
 
-## Quality & Verification Results (Phase 10)
+## Quality & Verification Results (Phase 11)
 | Check | Result |
 | --- | --- |
-| `dart format lib test` | **PASS** — `130 files (0 changed)` |
+| `dart format lib test` | **PASS** — `138 files` formatted |
 | `flutter analyze` | **PASS** — `No issues found!` |
 | `SQL_REFERENCES_COUNT` | **PASS** — `111` |
-| `flutter test --timeout 30s -r expanded` | **PASS** — **`53 passed, 0 failed`** |
+| `flutter test --timeout 30s -r expanded` | **PASS** — **`55 passed, 0 failed`** |
 
 ## Pending Phases
-- Phase 11 — Fabrication & Fitting Lifecycle (in progress)
-- Phase 12 — Offline PDF Report Generation
+- Phase 12 — Offline PDF Report Generation (in progress)
 - Phase 13 — Release Preparation & Hardening
 
 ## Next Implementation Task
-**Phase 11 — Fabrication & Fitting Lifecycle** (Part 15).
+**Phase 12 — Offline PDF Report Generation** (Part 16).

@@ -742,11 +742,10 @@ class _PhotographsTab extends ConsumerWidget {
             return const ClinicalCard(
               child: ClinicalEmptyState(
                 icon: Icons.photo_camera_outlined,
-                badgeText: 'Phase 6 module',
                 title: 'No clinical photographs yet',
                 message:
-                    'Categorized patient photography with editable vector '
-                    'annotation layers arrives in Phase 6.',
+                    'Open a clinical case to capture categorized photographs '
+                    'with editable vector annotation layers.',
               ),
             );
           }
@@ -786,11 +785,10 @@ class _DocumentsTab extends ConsumerWidget {
             return const ClinicalCard(
               child: ClinicalEmptyState(
                 icon: Icons.picture_as_pdf_outlined,
-                badgeText: 'Phase 12 module',
                 title: 'No generated documents yet',
                 message:
-                    'Offline printable PDF clinical reports, measurement sheets, '
-                    'and delivery reports arrive in Phase 12.',
+                    'Open a clinical case to generate offline printable PDF '
+                    'reports, measurement sheets, and delivery records.',
               ),
             );
           }
@@ -821,11 +819,10 @@ class _FabricationTab extends StatelessWidget {
       child: ClinicalCard(
         child: ClinicalEmptyState(
           icon: Icons.build_outlined,
-          badgeText: 'Phase 11 module',
           title: 'Fabrication lifecycle',
           message:
-              'Casting, 3D scan attachments (STL/OBJ), design rectification, '
-              'fabrication tracking, and trial fitting arrive in Phase 11.',
+              'Open any clinical case and tap "Fabrication & fitting" to manage '
+              'casting, STL/OBJ scans, design revisions, fabrication, and trials.',
         ),
       ),
     );
@@ -851,11 +848,10 @@ class _FollowUpTab extends ConsumerWidget {
             return const ClinicalCard(
               child: ClinicalEmptyState(
                 icon: Icons.event_repeat_outlined,
-                badgeText: 'Phase 11 module',
                 title: 'No follow-ups scheduled',
                 message:
                     'Post-delivery reviews and scheduled outcome follow-ups '
-                    'will appear here starting in Phase 11.',
+                    'created inside a case appear here automatically.',
               ),
             );
           }
