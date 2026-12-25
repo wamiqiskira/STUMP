@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/widgets/responsive_scaffold.dart';
 import '../features/anatomy/presentation/anatomy_studio_screen.dart';
+import '../features/authentication/presentation/auth_screen.dart';
 import '../features/cases/presentation/case_detail_screen.dart';
 import '../features/cases/presentation/case_form_screen.dart';
 import '../features/cases/presentation/cases_screen.dart';
@@ -228,6 +229,15 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                 builder:
                     (BuildContext context, GoRouterState state) =>
                         const SettingsScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'account',
+                    name: 'settings_account',
+                    builder:
+                        (BuildContext context, GoRouterState state) =>
+                            const AuthScreen(),
+                  ),
+                ],
               ),
             ],
           ),

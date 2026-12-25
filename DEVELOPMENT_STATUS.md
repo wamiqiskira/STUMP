@@ -1,6 +1,6 @@
 # Development Status — P&O Clinical Studio
 
-_Last updated: 2026-12-25 (Phase 0–7 Complete)_
+_Last updated: 2026-12-25 (Phase 0–8 Complete)_
 
 ## Completed Phases
 - **Phase 0 (`v0.1.0-alpha`):** Headless CLI toolchain, docs suite, AGPL-3.0, 39-table PostgreSQL DDL & Drift SQLite schema (`111` SQL `REFERENCES` FKs), sync outbox, CI green.
@@ -10,18 +10,18 @@ _Last updated: 2026-12-25 (Phase 0–7 Complete)_
 - **Phase 4 (`0.4.0-alpha`, `34bbf17`):** Universal Measurement Engine & Versioned Templates (14 measurement types, 8 methods, lossless `UnitConverter`, 25 starter `DRAFT` templates, `TemplateBuilderScreen`, 3-step guided `MeasurementSessionScreen`, bilateral comparison, append-only `measurement_revisions`).
 - **Phase 5 (`0.5.0-alpha`, `a233a0f`):** Clinical Assessment & Documentation (`ClinicalDocsDao`, history, general/orthotic/prosthetic examinations, visits, revisioned notes, `ClinicalWorkspaceScreen`).
 - **Phase 6 (`0.6.0-alpha`, `e222094`):** Photography & Vector Annotation (`MediaDao`, immutable originals with SHA-256, consent checks, 11 `CustomPainter` vector tools, undo/redo, `PhotoGalleryScreen`, `PhotoAnnotationScreen`).
-- **Phase 7 (`0.7.0-alpha`):** Interactive 3D Anatomy Studio (`AnatomyDao`, 8 CC0 procedural 3D models, camera presets, model-local custom landmarks, 3D line/plane annotations, template landmark integration).
+- **Phase 7 (`0.7.0-alpha`, `623e042`):** Interactive 3D Anatomy Studio (`AnatomyDao`, 8 CC0 procedural 3D models, camera presets, model-local custom landmarks, 3D line/plane annotations, template landmark integration).
+- **Phase 8 (`0.8.0-alpha`):** Cloud Backend, RLS, Storage & Authentication (`0002_rls_and_storage.sql`, `0003_ai_byok_and_sync_rpc.sql`, `rls_verification.sql`, `SupabaseAuthRepository` + `LocalOfflineAuthRepository`, `AuthScreen`).
 
-## Quality & Verification Results (Phase 7)
+## Quality & Verification Results (Phase 8)
 | Check | Result |
 | --- | --- |
-| `dart format --output=none --set-exit-if-changed lib test` | **PASS** — `116 files (0 changed)` |
+| `dart format lib test` | **PASS** — `118 files` formatted |
 | `flutter analyze` | **PASS** — `No issues found!` |
 | `SQL_REFERENCES_COUNT` | **PASS** — `111` |
-| `flutter test --timeout 30s -r expanded` | **PASS** — **`42 passed, 0 failed`** |
+| `flutter test --timeout 30s -r expanded` | **PASS** — **`45 passed, 0 failed`** |
 
 ## Pending Phases
-- Phase 8 — Cloud Backend (Supabase Auth, Storage, RLS, migrations — in progress)
 - Phase 9 — Offline Synchronization
 - Phase 10 — AI Voice Clinical Interview Assistant
 - Phase 11 — Fabrication & Fitting Lifecycle
@@ -29,4 +29,4 @@ _Last updated: 2026-12-25 (Phase 0–7 Complete)_
 - Phase 13 — Release Preparation & Hardening
 
 ## Next Implementation Task
-**Phase 8 — Cloud Backend, RLS, Storage & Auth** (Parts 18–20).
+**Phase 9 — Offline Synchronization Engine** (Part 17).

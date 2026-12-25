@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -10,6 +11,8 @@ import '../../../database/daos/dashboard_dao.dart';
 import '../../../database/database_provider.dart';
 import '../../../shared/themes/app_typography.dart';
 import '../../../shared/themes/theme_provider.dart';
+import '../../authentication/domain/auth_models.dart';
+import '../../authentication/presentation/auth_providers.dart';
 
 final FutureProvider<int> _databaseTableCountProvider = FutureProvider<int>((
   Ref ref,
@@ -34,6 +37,7 @@ class SettingsScreen extends ConsumerWidget {
     final AsyncValue<int> tableCountAsync = ref.watch(
       _databaseTableCountProvider,
     );
+    final AuthSession? session = ref.watch(authSessionProvider).valueOrNull;
     final bool isWide = MediaQuery.sizeOf(context).width >= 840;
 
     return Scaffold(
@@ -59,6 +63,38 @@ class SettingsScreen extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  ClinicalCard(
+                    onTap: () => context.go('/settings/account'),
+                    child: Row(
+                      children: <Widget>[
+                        CircleAvatar(
+                          backgroundColor: theme.colorScheme.primaryContainer,
+                          foregroundColor: theme.colorScheme.primary,
+                          child: const Icon(Icons.verified_user_outlined),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Account & Cloud Access',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                session == null
+                                    ? 'Sign in for cloud sync & RLS role enforcement'
+                                    : '${session.fullName} • ${session.role.label}${session.isOfflineLocalMode ? ' (local)' : ''}',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   ClinicalCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.8.0-alpha] — 2026-12-25
+
+### Added (Phase 8 — Cloud Backend, RLS, Storage & Authentication)
+- Added `backend/supabase/migrations/0002_rls_and_storage.sql`: clinic-scoped Row Level Security helper functions and RBAC policies across all **39 normalized tables** and **8 roles** (including student approval restrictions on clinical histories/prescriptions/fittings, technician fabrication access, read-only enforcement, append-only `audit_logs` and `measurement_revisions`), plus 3 private Storage buckets (`clinical-photos`, `scans-3d`, `clinical-docs`).
+- Added `backend/supabase/migrations/0003_ai_byok_and_sync_rpc.sql`: server-only `clinic_ai_credentials` (0 client RLS policies) for clinic BYOK OpenAI keys and idempotent `sync_apply_operation(...)` PostgreSQL RPC with optimistic revision conflict detection.
+- Added `backend/supabase/tests/rls_verification.sql` and complete deployment instructions in `backend/supabase/README.md`.
+- Added `AuthException` (`lib/core/errors/app_exception.dart`) and modular `lib/features/authentication/` (`AuthSession`, `AuthRepository`, `SupabaseAuthRepository` using GoTrue REST + `FlutterSecureStorage`, `LocalOfflineAuthRepository` fallback, `authSessionProvider`, and `AuthScreen` at `/settings/account`).
+- Wired `"Account & Cloud Access"` card in `SettingsScreen`.
+- Added `test/unit/auth_repository_test.dart` (2 tests) and `test/widget/auth_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.7.0-alpha] — 2026-12-25
 
 ### Added (Phase 7 — Interactive 3D Anatomy Studio)

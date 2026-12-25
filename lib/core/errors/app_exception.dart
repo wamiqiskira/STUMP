@@ -28,3 +28,8 @@ final class SyncException extends AppException {
 final class OfflineException extends AppException {
   const OfflineException(super.message, {super.cause});
 }
+
+/// Raised when authentication or role authorization fails.
+final class AuthException extends AppException {
+  const AuthException(super.message, {super.cause});
+}
