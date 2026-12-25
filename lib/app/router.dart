@@ -3,7 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/widgets/responsive_scaffold.dart';
+import '../features/cases/presentation/case_detail_screen.dart';
+import '../features/cases/presentation/case_form_screen.dart';
 import '../features/cases/presentation/cases_screen.dart';
+import '../features/cases/presentation/device_library_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/patients/presentation/patient_form_screen.dart';
 import '../features/patients/presentation/patient_profile_screen.dart';
@@ -84,6 +87,42 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                 builder:
                     (BuildContext context, GoRouterState state) =>
                         const CasesScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'new',
+                    name: 'case_new',
+                    builder: (BuildContext context, GoRouterState state) {
+                      final String? patientId =
+                          state.uri.queryParameters['patientId'];
+                      return CaseFormScreen(initialPatientId: patientId);
+                    },
+                  ),
+                  GoRoute(
+                    path: 'devices',
+                    name: 'device_library',
+                    builder:
+                        (BuildContext context, GoRouterState state) =>
+                            const DeviceLibraryScreen(),
+                  ),
+                  GoRoute(
+                    path: ':caseId',
+                    name: 'case_detail',
+                    builder: (BuildContext context, GoRouterState state) {
+                      final String caseId = state.pathParameters['caseId']!;
+                      return CaseDetailScreen(caseId: caseId);
+                    },
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'edit',
+                        name: 'case_edit',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String caseId = state.pathParameters['caseId']!;
+                          return CaseFormScreen(caseId: caseId);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),

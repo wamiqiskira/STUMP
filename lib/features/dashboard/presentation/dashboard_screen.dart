@@ -325,7 +325,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             if (item.type == 'patient') {
                               context.go('/patients/${item.id}');
                             } else {
-                              context.go('/cases');
+                              context.go('/cases/${item.id}');
                             }
                           },
                         );
@@ -350,7 +350,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _QuickActionTile(
         icon: Icons.add_box_outlined,
         label: 'Create case',
-        onTap: () => context.go('/cases'),
+        onTap: () => context.go('/cases/new'),
       ),
       _QuickActionTile(
         icon: Icons.straighten_rounded,

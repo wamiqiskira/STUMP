@@ -33163,6 +33163,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncMetadataTable syncMetadata = $SyncMetadataTable(this);
   late final DashboardDao dashboardDao = DashboardDao(this as AppDatabase);
   late final PatientsDao patientsDao = PatientsDao(this as AppDatabase);
+  late final CasesDao casesDao = CasesDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();

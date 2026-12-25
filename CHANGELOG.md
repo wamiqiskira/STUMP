@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.3.0-alpha] — 2026-12-25
+
+### Added (Phase 3 — Cases & Device Classification Library)
+- Added `AnatomicalRegion` and `CasePriority` enums to `lib/core/constants/clinical_constants.dart`.
+- Seeded the complete Part 7 configurable P&O device catalog (`lib/features/cases/data/device_library_seed.dart`) idempotently: **11 categories** and **91 devices** (10 upper-limb & 9 lower-limb prosthetics; 16 foot/ankle, 9 knee, 6 KAFO, 6 HKAFO/Hip, 13 spinal, 4 shoulder, 4 elbow, 12 wrist/hand, and 2 cranial orthotics), each with structured JSON design attribute schemas.
+- Added `CasesDao` (`lib/database/daos/cases_dao.dart`), `CaseRepository` / `DriftCaseRepository`, and Riverpod providers supporting non-reusable `PO-YYYY-NNNNNN-NN` job numbers, immutable device snapshots (`deviceNameSnapshot`), dynamic design JSON attributes, append-only 12-stage status history (`audit_logs`), custom category/device management, and search/filter/sort.
+- Built `CasesScreen`, `CaseFormScreen` (dynamic design attribute selectors + docked Save/Cancel bar), `CaseDetailScreen` (12-stage lifecycle progress + status transition dialog + append-only history), and `DeviceLibraryScreen` (browse, add custom category/device, toggle active status).
+- Wired deep routes (`/cases/new`, `/cases/devices`, `/cases/:caseId`, `/cases/:caseId/edit`), Patient Profile `_CasesTab` links, and Dashboard links.
+- Added `test/unit/cases_repository_test.dart` (4 tests) and `test/widget/case_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.2.0-alpha] — 2026-12-25
 
 ### Added (Phase 2 — Patient Management)

@@ -567,44 +567,54 @@ class _CasesTab extends ConsumerWidget {
                 ClinicalErrorState(title: 'Cases error', message: '$e'),
         data: (List<Case> list) {
           if (list.isEmpty) {
-            return const ClinicalCard(
+            return ClinicalCard(
               child: ClinicalEmptyState(
                 icon: Icons.assignment_outlined,
-                badgeText: 'Phase 3 module',
                 title: 'No clinical cases yet',
                 message:
-                    'Unlimited prosthetic and orthotic cases (PO-YYYY-NNNNNN-NN) '
-                    'per patient will be created here in Phase 3.',
+                    'Create unlimited prosthetic and orthotic cases '
+                    '(PO-YYYY-NNNNNN-NN) linked to this patient.',
+                actionLabel: 'Create case',
+                onAction: () => context.go('/cases/new?patientId=$patientId'),
               ),
             );
           }
           return Column(
-            children:
-                list.map((Case c) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: ClinicalCard(
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.assignment_outlined),
-                        title: Text(
-                          c.jobNumber,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.titleMedium?.copyWith(
-                            fontFeatures: AppTypography.tabularFigures,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${c.domain} • ${c.anatomicalRegion} • ${c.laterality}',
-                        ),
-                        trailing: Chip(
-                          label: Text(CaseStatus.fromValue(c.status).label),
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              FilledButton.icon(
+                onPressed: () => context.go('/cases/new?patientId=$patientId'),
+                icon: const Icon(Icons.add_box_outlined, size: 18),
+                label: const Text('New case'),
+              ),
+              const SizedBox(height: 12),
+              ...list.map((Case c) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ClinicalCard(
+                    onTap: () => context.go('/cases/${c.id}'),
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.assignment_outlined),
+                      title: Text(
+                        c.jobNumber,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.titleMedium?.copyWith(
+                          fontFeatures: AppTypography.tabularFigures,
                         ),
                       ),
+                      subtitle: Text(
+                        '${c.deviceNameSnapshot ?? c.domain} • ${AnatomicalRegion.fromValue(c.anatomicalRegion).label} • ${c.laterality}',
+                      ),
+                      trailing: Chip(
+                        label: Text(CaseStatus.fromValue(c.status).label),
+                      ),
                     ),
-                  );
-                }).toList(),
+                  ),
+                );
+              }),
+            ],
           );
         },
       ),

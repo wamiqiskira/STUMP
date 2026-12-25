@@ -22,6 +22,7 @@ Future<void> bootstrap() async {
   final db = container.read(appDatabaseProvider);
   await db.dashboardDao.countTables();
   await db.patientsDao.ensureDefaultWorkspace();
+  await db.casesDao.ensureDeviceCatalogSeeded();
 
   runApp(
     UncontrolledProviderScope(

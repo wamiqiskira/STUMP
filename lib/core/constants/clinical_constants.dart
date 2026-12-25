@@ -141,3 +141,41 @@ enum DominantHand {
     return null;
   }
 }
+
+/// Primary anatomical regions for cases, devices, and templates (Part 6.2).
+enum AnatomicalRegion {
+  upperLimb('upper_limb', 'Upper limb'),
+  lowerLimb('lower_limb', 'Lower limb'),
+  spineTrunk('spine_trunk', 'Spine / trunk'),
+  cranial('cranial', 'Cranial'),
+  other('other', 'Other');
+
+  const AnatomicalRegion(this.value, this.label);
+  final String value;
+  final String label;
+
+  static AnatomicalRegion fromValue(String raw) {
+    return AnatomicalRegion.values.firstWhere(
+      (r) => r.value == raw,
+      orElse: () => AnatomicalRegion.other,
+    );
+  }
+}
+
+/// Case priority levels for clinical triage and workshop scheduling.
+enum CasePriority {
+  routine('routine', 'Routine'),
+  urgent('urgent', 'Urgent'),
+  emergency('emergency', 'Emergency');
+
+  const CasePriority(this.value, this.label);
+  final String value;
+  final String label;
+
+  static CasePriority fromValue(String raw) {
+    return CasePriority.values.firstWhere(
+      (p) => p.value == raw,
+      orElse: () => CasePriority.routine,
+    );
+  }
+}
