@@ -550,6 +550,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               label: Text(_isSyncing ? 'Checking...' : 'Check sync status'),
             ),
           ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton(
+              onPressed: () => context.go('/settings/sync'),
+              child: const Text('Open Sync Center'),
+            ),
+          ),
         ],
       ),
     );

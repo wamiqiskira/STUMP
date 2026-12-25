@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.9.0-alpha] — 2026-12-25
+
+### Added (Phase 9 — Offline Synchronization Engine)
+- Upgraded `SyncRepository` with typed `PushOperationResult` (`applied`, `duplicate`, `conflict`, `failed`), `PullBatch`, and checksummed media uploads, plus concrete `SupabaseSyncRepository` using Dio against `/rest/v1/rpc/sync_apply_operation` and private Storage buckets.
+- Upgraded `SyncQueue` with reactive `watchAllOperations()`, `markSynced`, `markFailed` (retry tracking), `markConflict` (preserving both versions), audited `resolveConflictKeepLocal`/`resolveConflictAcceptRemote`, `retryFailedOperations()`, `sync_metadata` cursor helpers, and media upload retention until verified.
+- Upgraded `ConflictResolver` with `computeFieldDiffs(...)` preventing silent overwrites of clinical data.
+- Upgraded `SyncEngine` to execute the full 9-step Part 17.5 lifecycle and added automatic foreground resume sync (`AppLifecycleListener`) in `PoClinicalStudioApp`.
+- Built `SyncCenterScreen` (`/settings/sync`) with queue state filters, retry failed, manual sync, and interactive side-by-side Conflict Resolution dialog; linked from `DashboardScreen` and `SettingsScreen`.
+- Added `test/unit/sync_engine_integration_test.dart` (3 tests) and `test/widget/sync_center_flow_test.dart` (1 end-to-end widget test).
+
 ## [0.8.0-alpha] — 2026-12-25
 
 ### Added (Phase 8 — Cloud Backend, RLS, Storage & Authentication)

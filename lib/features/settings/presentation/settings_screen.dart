@@ -179,6 +179,15 @@ class SettingsScreen extends ConsumerWidget {
                                   ? 'Configured'
                                   : 'Local-only (Phase 8)',
                         ),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: () => context.go('/settings/sync'),
+                            icon: const Icon(Icons.sync_rounded, size: 18),
+                            label: const Text('Open Sync Center'),
+                          ),
+                        ),
                       ],
                     ),
                   ),

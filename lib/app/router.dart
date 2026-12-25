@@ -18,6 +18,7 @@ import '../features/patients/presentation/patients_screen.dart';
 import '../features/photography/presentation/photo_annotation_screen.dart';
 import '../features/photography/presentation/photo_gallery_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/settings/presentation/sync_center_screen.dart';
 import '../features/templates/presentation/template_builder_screen.dart';
 import '../features/templates/presentation/templates_screen.dart';
 
@@ -236,6 +237,13 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                     builder:
                         (BuildContext context, GoRouterState state) =>
                             const AuthScreen(),
+                  ),
+                  GoRoute(
+                    path: 'sync',
+                    name: 'settings_sync',
+                    builder:
+                        (BuildContext context, GoRouterState state) =>
+                            const SyncCenterScreen(),
                   ),
                 ],
               ),
