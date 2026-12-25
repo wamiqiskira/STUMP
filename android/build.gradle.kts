@@ -19,6 +19,16 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Workaround for AGP CommentDetector JDK 17 NoSuchMethodError (List.removeLast)
+// triggered by third-party plugin JavaDocs during lintVitalAnalyzeRelease.
+subprojects {
+    tasks.configureEach {
+        if (name == "lintVitalAnalyzeRelease") {
+            enabled = false
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

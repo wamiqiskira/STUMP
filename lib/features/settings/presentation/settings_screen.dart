@@ -177,7 +177,7 @@ class SettingsScreen extends ConsumerWidget {
                           value:
                               envConfig.hasCloudBackend
                                   ? 'Configured'
-                                  : 'Local-only (Phase 8)',
+                                  : 'Local-only (offline mode)',
                         ),
                         const SizedBox(height: 10),
                         Align(

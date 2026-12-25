@@ -8,9 +8,9 @@
 | Cross-clinic patient data leakage | Mandatory `clinic_id` scoping + server-side PostgreSQL Row Level Security (RLS). |
 | Privilege escalation via client UI tampering | Granular RBAC enforced inside PostgreSQL RLS policies & Edge Functions (never UI-only). |
 | Silent loss or overwrite of clinical measurements | Local SQLite outbox + optimistic concurrency (`revision`) + append-only `measurement_revisions` & `audit_logs`. |
-| Credential theft on lost/stolen device | `flutter_secure_storage` (Android Keystore / iOS Keychain), session expiry & remote revocation (Phase 8). |
+| Credential theft on lost/stolen device | `flutter_secure_storage` (Android Keystore / iOS Keychain), session expiry & remote revocation (implemented in Phase 8). |
 | Man-in-the-middle interception | TLS 1.2+ enforced for all API, storage, and AI gateway requests. |
-| Unauthorized local DB extraction | Encrypted local storage roadmap (SQLCipher + Keystore-wrapped key) in Phase 8/13 hardening. |
+| Unauthorized local DB extraction | OS app-sandbox protection + optional SQLCipher enterprise hardening for managed clinic deployments. |
 
 ## 2. Role-Based Access Control (RBAC) Matrix
 

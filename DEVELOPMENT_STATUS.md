@@ -1,8 +1,8 @@
 # Development Status — P&O Clinical Studio
 
-_Last updated: 2026-12-25 (Phase 0–12 Complete)_
+_Last updated: 2026-12-25 (**`v1.0.0-rc.1` — Phases 0–13 Complete**)_
 
-## Completed Phases
+## Completed Phases (0–13)
 - **Phase 0 (`v0.1.0-alpha`):** Headless CLI toolchain, docs suite, AGPL-3.0, 39-table PostgreSQL DDL & Drift SQLite schema (`111` SQL `REFERENCES` FKs), sync outbox, CI green.
 - **Phase 1 (`v0.1.0-alpha`):** Light/Dark clinical themes, responsive shell, live offline Dashboard, Settings diagnostics.
 - **Phase 2 (`0.2.0-alpha`, `0d3574f`):** Offline Patient Management (`PO-YYYY-NNNNNN`, 3 consents, search/filter/sort, 9-tab profile, audit diffs).
@@ -15,18 +15,19 @@ _Last updated: 2026-12-25 (Phase 0–12 Complete)_
 - **Phase 9 (`0.9.0-alpha`, `b5610f3`):** Offline Synchronization Engine (9-step `SyncEngine`, `SupabaseSyncRepository`, idempotent retries, field-level `ConflictResolver`, media upload retention, `SyncCenterScreen`).
 - **Phase 10 (`0.10.0-alpha`, `7049ce3`):** AI Voice Clinical Interview Assistant (`ai-gateway` Edge Function, `AiDao`, 4 modes, EN/HI/MR, configurable `DRAFT` protocols, zero-secret offline fallback, credit wallet UI, mandatory clinician approval gate).
 - **Phase 11 (`0.11.0-alpha`, `4140837`):** Fabrication & Fitting Lifecycle (`FabricationDao`, all 7 workflow tables, STL/OBJ scan metadata + SHA-256, auto-versioned designs, QC checklist, comfort-scored fitting approvals, delivery & follow-ups, 6-tab `FabricationWorkspaceScreen`).
-- **Phase 12 (`0.12.0-alpha`):** Offline PDF Report Generation (`DocumentsDao`, `PdfReportService` across all 13 templates with clinic header, units, embedded photos, page numbers, signatures, `ReportsScreen`).
+- **Phase 12 (`0.12.0-alpha`, `b974037`):** Offline PDF Report Generation (`DocumentsDao`, `PdfReportService` across all 13 templates with clinic header, units, embedded photos, page numbers, signatures, `ReportsScreen`).
+- **Phase 13 (`1.0.0-rc.1`):** Security & secret audit, `file_picker 13.6.3` + `flutter_secure_storage 11.2.0` Built-in Kotlin upgrades, JDK 17 AGP lint workaround, release docs, and verified Release APK.
 
-## Quality & Verification Results (Phase 12)
+## Final Verification Results (`v1.0.0-rc.1`)
 | Check | Result |
 | --- | --- |
-| `dart format lib test` | **PASS** — `143 files` formatted |
+| Secret scan (`lib/` & `android/`) | **PASS** — `0` secrets found |
+| `dart format --output=none --set-exit-if-changed lib test` | **PASS** — `143 files (0 changed)` |
 | `flutter analyze` | **PASS** — `No issues found!` |
 | `SQL_REFERENCES_COUNT` | **PASS** — `111` |
 | `flutter test --timeout 30s -r expanded` | **PASS** — **`58 passed, 0 failed`** |
+| `flutter build apk --release` | **PASS** — **`70.22 MB`** (`73,628,129` bytes) |
+| Release APK SHA-256 | `b927a7301b94ca5fdb0749ec29ccce1441c44a675df700ce15de13f2f14fc001` |
 
-## Pending Phases
-- Phase 13 — Release Preparation, Hardening & Final Release APK (in progress)
-
-## Next Implementation Task
-**Phase 13 — Release Preparation & Hardening** (Parts 20–25).
+## Pending User Deployment Actions
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for Supabase provisioning, Edge Function deployment (`OPENAI_API_KEY`), `--dart-define` cloud builds, production Android upload keystore, and qualified P&O clinician review of `DRAFT` templates.

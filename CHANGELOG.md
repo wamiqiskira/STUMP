@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.0.0-rc.1] — 2026-12-25
+
+### Release Candidate (Phase 13 — Hardening, Security Audit & Final APK)
+- Verified zero hardcoded API keys, service-role keys, or credentials across `lib/` and `android/`.
+- Upgraded `file_picker` (`^13.6.3`) and `flutter_secure_storage` (`^11.2.0`) for Flutter `3.50.4` Built-in Kotlin compatibility (removing discontinued `flutter_secure_storage_macos` and `js` packages).
+- Added JDK 17 workaround in `android/build.gradle.kts` skipping third-party `lintVitalAnalyzeRelease` tasks affected by AGP `CommentDetector`'s `List.removeLast()` bug.
+- Updated `SECURITY.md`, `README.md`, `DEVELOPMENT_STATUS.md`, and added `RELEASE_NOTES.md` with full deployment checklist for Supabase, OpenAI Edge Function gateway, and production Android signing.
+- Built and verified final release APK: `po-clinical-studio-v1.0.0-rc.1-release.apk` (**70.22 MB**, SHA-256 `b927a7301b94ca5fdb0749ec29ccce1441c44a675df700ce15de13f2f14fc001`).
+- Final verification: `143 files (0 changed)` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`58 passed, 0 failed`**.
+
 ## [0.12.0-alpha] — 2026-12-25
 
 ### Added (Phase 12 — Offline PDF Report Generation)

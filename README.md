@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `0.1.0-alpha` — Phase 0 (Environment, Architecture, Database Schema, Debug APK) & Phase 1 (Clinical UI Foundation, Responsive Navigation, Offline Dashboard). See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for live progress.
+> **Current Status:** `v1.0.0-rc.1` — **Phases 0–13 complete.** All 12 core clinical workstation modules are implemented offline-first with Supabase backend migrations/RLS/Edge Function gateway ready for deployment. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md) for verification metrics and cloud deployment steps.
 
 ## What P&O Clinical Studio Is
 

@@ -248,12 +248,12 @@ class _ScanningTabState extends ConsumerState<_ScanningTab> {
   }
 
   Future<void> _pickFile() async {
-    final FilePickerResult? res = await FilePicker.pickFiles(
+    final List<PlatformFile> files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: <String>['stl', 'obj'],
     );
-    if (res == null || res.files.single.path == null) return;
-    final String path = res.files.single.path!;
+    if (files.isEmpty || files.single.path == null) return;
+    final String path = files.single.path!;
     final File f = File(path);
     final List<int> bytes = await f.readAsBytes();
     final String ext = path.toLowerCase().endsWith('.obj') ? 'obj' : 'stl';
