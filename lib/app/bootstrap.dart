@@ -17,9 +17,11 @@ Future<void> bootstrap() async {
   };
 
   final ProviderContainer container = ProviderContainer();
-  // Eagerly open the offline SQLite database so schema initialization happens
-  // deterministically during startup.
-  await container.read(appDatabaseProvider).dashboardDao.countTables();
+  // Eagerly open the offline SQLite database and seed the local workspace
+  // so foreign-key constraints hold immediately before Phase 8 authentication.
+  final db = container.read(appDatabaseProvider);
+  await db.dashboardDao.countTables();
+  await db.patientsDao.ensureDefaultWorkspace();
 
   runApp(
     UncontrolledProviderScope(

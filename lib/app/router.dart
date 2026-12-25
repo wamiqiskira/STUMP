@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/widgets/responsive_scaffold.dart';
 import '../features/cases/presentation/cases_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
+import '../features/patients/presentation/patient_form_screen.dart';
+import '../features/patients/presentation/patient_profile_screen.dart';
 import '../features/patients/presentation/patients_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/templates/presentation/templates_screen.dart';
@@ -42,6 +44,35 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                 builder:
                     (BuildContext context, GoRouterState state) =>
                         const PatientsScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'new',
+                    name: 'patient_new',
+                    builder:
+                        (BuildContext context, GoRouterState state) =>
+                            const PatientFormScreen(),
+                  ),
+                  GoRoute(
+                    path: ':patientId',
+                    name: 'patient_profile',
+                    builder: (BuildContext context, GoRouterState state) {
+                      final String patientId =
+                          state.pathParameters['patientId']!;
+                      return PatientProfileScreen(patientId: patientId);
+                    },
+                    routes: <RouteBase>[
+                      GoRoute(
+                        path: 'edit',
+                        name: 'patient_edit',
+                        builder: (BuildContext context, GoRouterState state) {
+                          final String patientId =
+                              state.pathParameters['patientId']!;
+                          return PatientFormScreen(patientId: patientId);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),

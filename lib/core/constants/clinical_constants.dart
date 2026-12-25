@@ -82,3 +82,62 @@ enum SyncOperationState {
   final String value;
   final String label;
 }
+
+/// Separate granular patient consent types aligned with privacy governance.
+enum ConsentType {
+  dataProcessing('data_processing', 'Data processing consent'),
+  photography('photography', 'Clinical photography consent'),
+  aiProcessing('ai_processing', 'AI voice/text processing consent');
+
+  const ConsentType(this.value, this.label);
+  final String value;
+  final String label;
+
+  static ConsentType fromValue(String raw) {
+    return ConsentType.values.firstWhere(
+      (c) => c.value == raw,
+      orElse: () => ConsentType.dataProcessing,
+    );
+  }
+}
+
+/// Clinically relevant sex options for patient registration.
+enum PatientSex {
+  female('female', 'Female'),
+  male('male', 'Male'),
+  intersex('intersex', 'Intersex'),
+  other('other', 'Other'),
+  unspecified('unspecified', 'Prefer not to state');
+
+  const PatientSex(this.value, this.label);
+  final String value;
+  final String label;
+
+  static PatientSex? fromValue(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    for (final PatientSex s in PatientSex.values) {
+      if (s.value == raw) return s;
+    }
+    return null;
+  }
+}
+
+/// Dominant hand options for patient registration.
+enum DominantHand {
+  right('right', 'Right'),
+  left('left', 'Left'),
+  ambidextrous('ambidextrous', 'Ambidextrous'),
+  unspecified('unspecified', 'Not specified');
+
+  const DominantHand(this.value, this.label);
+  final String value;
+  final String label;
+
+  static DominantHand? fromValue(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    for (final DominantHand h in DominantHand.values) {
+      if (h.value == raw) return h;
+    }
+    return null;
+  }
+}

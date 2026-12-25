@@ -322,9 +322,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ),
                           ),
                           onTap: () {
-                            context.go(
-                              item.type == 'patient' ? '/patients' : '/cases',
-                            );
+                            if (item.type == 'patient') {
+                              context.go('/patients/${item.id}');
+                            } else {
+                              context.go('/cases');
+                            }
                           },
                         );
                       }).toList(),
@@ -343,7 +345,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         icon: Icons.person_add_alt_1_rounded,
         label: 'Register patient',
         isPrimary: true,
-        onTap: () => context.go('/patients'),
+        onTap: () => context.go('/patients/new'),
       ),
       _QuickActionTile(
         icon: Icons.add_box_outlined,
@@ -509,10 +511,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   icon: Icons.person_add_outlined,
                   title: 'No patients registered yet',
                   message:
-                      'Patient records persist offline in local SQLite. '
-                      'Full registration workflows arrive in Phase 2.',
-                  actionLabel: 'Open patients',
-                  onAction: () => context.go('/patients'),
+                      'Patient records persist offline in local SQLite with '
+                      'unique PO-YYYY-NNNNNN IDs, consents, and audit logs.',
+                  actionLabel: 'Register patient',
+                  onAction: () => context.go('/patients/new'),
                 );
               }
               return Column(
@@ -540,7 +542,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           ),
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => context.go('/patients'),
+                        onTap: () => context.go('/patients/${p.id}'),
                       );
                     }).toList(),
               );

@@ -2,6 +2,25 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [0.2.0-alpha] — 2026-12-25
+
+### Added (Phase 2 — Patient Management)
+- Pure `AgeCalculator` helper (`lib/core/utilities/age_calculator.dart`) for completed years, infant months, `< 1 mo` newborn labels, leap-year safety, and BMI calculation.
+- Clinical enums (`ConsentType`, `PatientSex`, `DominantHand`) in `lib/core/constants/clinical_constants.dart`.
+- Offline-first `PatientsDao` (`lib/database/daos/patients_dao.dart`) with default local workspace seeding (FK-safe prior to Phase 8 auth), sequential `PO-YYYY-NNNNNN` generation (including archived records so IDs are never reused), atomic transactions for patient + 3 granular consents + `audit_logs` + `sync_operations`, optimistic revision bumps with field-level diff audit logs, soft-delete archiving, and reactive search/filter/sort queries (matching name, patient ID, phone, alt phone, and linked case `jobNumber`).
+- Backend-agnostic `PatientRepository` interface and `DriftPatientRepository` (`lib/features/patients/data/patient_repository.dart`) plus Riverpod providers (`patient_providers.dart`).
+- Complete Patients UI:
+  - `PatientsScreen`: live count badge, search bar, 5 filter chips (`All`, `Active cases`, `Incomplete`, `Allergies`, `No data consent`), 4 sort modes, responsive phone/tablet grid, and empty states.
+  - `PatientFormScreen`: create & edit workflows supporting incomplete registration (only full name required), live `PO-YYYY-NNNNNN` preview (immutable on edit), DOB picker with live age badge, 4 clinical sections, 3 separate consent switches (`data_processing`, `photography`, `ai_processing`), and docked `Cancel` / `Save` action bar.
+  - `PatientProfileScreen`: summary header with allergy alert strip, consent badges, edit & archive confirmation, and scrollable `TabBar` across all 9 required sections (`Overview`, `Clinical Cases`, `Measurements`, `Clinical History`, `Photographs`, `Documents`, `Fabrication`, `Follow-up`, `Activity Log`).
+- Deep routes under `/patients` (`/patients/new`, `/patients/:patientId`, `/patients/:patientId/edit`) and direct Dashboard quick-action/search/recent-patient links.
+- Unit tests (`age_calculator_test.dart`, `patients_repository_test.dart`) and end-to-end widget flow test (`patient_flow_test.dart`).
+
+### Fixed
+- Added `OrderingTerm.desc(t.rowId)` tie-breaker to `PatientsDao.watchPatientAuditLogs` so same-second create/update events display newest-first.
+- Added one-shot `getPatientById()` and `getPatientConsents()` queries to avoid stream subscription overhead when loading the edit form.
+- Cleared previous floating `SnackBar` before saving/navigating in `PatientFormScreen`.
+
 ## [0.1.0-alpha] — 2026-12-25
 
 ### Added (Phase 0 — Environment & Architecture)
