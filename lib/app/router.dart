@@ -2,10 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/services/app_providers.dart';
 import '../core/widgets/responsive_scaffold.dart';
 import '../features/ai_assistant/presentation/ai_interview_screen.dart';
 import '../features/anatomy/presentation/anatomy_studio_screen.dart';
+import '../features/authentication/presentation/auth_providers.dart';
 import '../features/authentication/presentation/auth_screen.dart';
+import '../features/authentication/presentation/welcome_auth_screen.dart';
 import '../features/cases/presentation/case_detail_screen.dart';
 import '../features/cases/presentation/case_form_screen.dart';
 import '../features/cases/presentation/cases_screen.dart';
@@ -26,11 +29,53 @@ import '../features/settings/presentation/sync_center_screen.dart';
 import '../features/templates/presentation/template_builder_screen.dart';
 import '../features/templates/presentation/templates_screen.dart';
 
-/// Top-level GoRouter with indexed state preservation across 5 primary sections.
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+/// Top-level GoRouter with indexed state preservation across 5 primary sections
+/// and a first-open `/welcome` Google OAuth gate in cloud-configured builds.
 final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
-  return GoRouter(
+  final _RouterRefreshNotifier refreshNotifier = _RouterRefreshNotifier();
+  ref.listen<AsyncValue<Object?>>(
+    authSessionProvider,
+    (_, __) => refreshNotifier.refresh(),
+  );
+  ref.listen<AsyncValue<bool>>(
+    offlineGuestModeProvider,
+    (_, __) => refreshNotifier.refresh(),
+  );
+  ref.onDispose(refreshNotifier.dispose);
+
+  final router = GoRouter(
     initialLocation: '/dashboard',
+    refreshListenable: refreshNotifier,
+    redirect: (BuildContext context, GoRouterState state) {
+      final env = ref.read(environmentConfigProvider);
+      if (!env.hasCloudBackend) return null;
+
+      final bool isWelcome = state.matchedLocation == '/welcome';
+      final authAsync = ref.read(authSessionProvider);
+      final guestAsync = ref.read(offlineGuestModeProvider);
+
+      if (authAsync.isLoading || guestAsync.isLoading) {
+        return isWelcome ? null : '/welcome';
+      }
+
+      final bool hasAccess =
+          authAsync.valueOrNull != null || (guestAsync.valueOrNull ?? false);
+      if (!hasAccess && !isWelcome) return '/welcome';
+      if (hasAccess && isWelcome) return '/dashboard';
+      return null;
+    },
     routes: <RouteBase>[
+      GoRoute(
+        path: '/welcome',
+        name: 'welcome',
+        builder:
+            (BuildContext context, GoRouterState state) =>
+                const WelcomeAuthScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (
           BuildContext context,
@@ -298,4 +343,6 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
       ),
     ],
   );
+  ref.onDispose(router.dispose);
+  return router;
 });

@@ -11,6 +11,7 @@ import '../../../core/widgets/clinical_loading_state.dart';
 import '../../../shared/themes/app_colors.dart';
 import '../domain/auth_models.dart';
 import 'auth_providers.dart';
+import 'google_oauth_flow.dart';
 
 /// Account, role permissions, and Supabase cloud authentication screen (Phase 8).
 class AuthScreen extends ConsumerStatefulWidget {
@@ -26,6 +27,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final TextEditingController _passwordCtrl = TextEditingController();
   bool _isSignUp = false;
   bool _isBusy = false;
+  bool _isGoogleBusy = false;
   String? _error;
 
   @override
@@ -34,6 +36,27 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _signInWithGoogle() async {
+    if (_isBusy || _isGoogleBusy) return;
+    setState(() {
+      _isGoogleBusy = true;
+      _error = null;
+    });
+    try {
+      final result = await runGoogleOAuthFlow(context: context, ref: ref);
+      if (!mounted) return;
+      if (result.error != null) {
+        setState(() => _error = result.error);
+      } else if (result.session != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Signed in as ${result.session!.fullName}.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGoogleBusy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -261,6 +284,71 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               Text(
                                 _isSignUp ? 'Create cloud account' : 'Sign in',
                                 style: theme.textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 14),
+                              SizedBox(
+                                height: 48,
+                                child: FilledButton(
+                                  onPressed:
+                                      (_isBusy || _isGoogleBusy)
+                                          ? null
+                                          : () =>
+                                              unawaited(_signInWithGoogle()),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      if (_isGoogleBusy)
+                                        const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      else
+                                        Container(
+                                          padding: const EdgeInsets.all(4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
+                                          ),
+                                          child: const GoogleBadgeIcon(
+                                            size: 16,
+                                          ),
+                                        ),
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          _isGoogleBusy
+                                              ? 'Opening Google...'
+                                              : 'Continue with Google',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: <Widget>[
+                                  const Expanded(child: Divider()),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    child: Text(
+                                      'or continue with email',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ),
+                                  const Expanded(child: Divider()),
+                                ],
                               ),
                               const SizedBox(height: 14),
                               if (_isSignUp) ...<Widget>[

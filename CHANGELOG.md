@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.3.0-beta.1] — 2026-12-26
+
+### Added (First-Open Sign in with Google & Welcome Onboarding Gate)
+- **Reusable `OAuthLoopbackServer` (`lib/core/services/oauth_loopback_server.dart`):** Shared ephemeral `http://127.0.0.1:<port>/auth/callback` HTTP listener powering both Supabase Google OAuth and OpenAI open-source SIWC (`SiwcLoopbackServer` delegates directly to it).
+- **Supabase Google OAuth 2.0 + PKCE (`s256`):** Added `beginGoogleOAuth`, `completeGoogleOAuth`, `SupabaseOAuthPending`, RFC 7636 PKCE helpers, and Google `name` metadata fallback to `AuthRepository` / `SupabaseAuthRepository`. Zero Google client secrets or Supabase secret keys are stored in the repo or APK.
+- **First-Open `/welcome` Sign-In & Onboarding Screen (`WelcomeAuthScreen`):** Cloud builds open directly to a MindOverMeter-styled onboarding screen featuring **`Continue with Google`** (with custom offline vector Google "G" badge), inline Email Sign-In / Create Account toggle, and **`Continue offline without account`** (persisted via `offlineGuestModeProvider`). Offline local-only builds continue directly to `/dashboard`.
+- **Account Screen Integration (`AuthScreen`):** Added **`Continue with Google`** above email sign-in in **Settings → Account & Cloud Access**.
+- **Tests:** Added `test/unit/google_oauth_test.dart` (4 tests) and `test/widget/welcome_auth_flow_test.dart` (390×844 phone gate & offline continue test).
+- **Verification:** `SECRET_HITS=0`, `164 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=112`, **`80 passed, 0 failed`**, Signed Cloud APK **`71.58 MB`** (`75,059,765` bytes, SHA-256 `8e57d3cff277e063c51f0a1138c07305b42c4287f8ab6ed86e3040edc2ac0260`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.2.0-beta.2] — 2026-12-26
 
 ### Fixed (Open-Source Sign in with ChatGPT / SIWC Dynamic Registration)

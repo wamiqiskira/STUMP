@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../../../app/environment.dart';
@@ -7,6 +9,21 @@ import '../../../core/constants/clinical_constants.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../domain/auth_models.dart';
+
+/// Ephemeral PKCE state held in memory for a Supabase OAuth browser sign-in.
+class SupabaseOAuthPending {
+  const SupabaseOAuthPending({
+    required this.authorizeUri,
+    required this.redirectUri,
+    required this.codeVerifier,
+    required this.codeChallenge,
+  });
+
+  final Uri authorizeUri;
+  final String redirectUri;
+  final String codeVerifier;
+  final String codeChallenge;
+}
 
 /// Backend-agnostic authentication repository keeping Supabase SDK out of UI.
 abstract class AuthRepository {
@@ -17,9 +34,47 @@ abstract class AuthRepository {
     required String password,
     required String fullName,
   });
+  SupabaseOAuthPending beginGoogleOAuth({required String redirectUri});
+  Future<AuthSession> completeGoogleOAuth({
+    required SupabaseOAuthPending pending,
+    required String authCode,
+  });
   Future<AuthSession?> refreshSession(AuthSession current);
   Future<void> signOut();
   Future<AuthSession> switchLocalRole(UserRole role);
+
+  /// Generates a high-entropy RFC 7636 PKCE verifier.
+  static String generatePkceVerifier({int byteLength = 64}) {
+    final Random rng = Random.secure();
+    final List<int> bytes = List<int>.generate(
+      byteLength,
+      (_) => rng.nextInt(256),
+    );
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  /// Derives `S256` PKCE code challenge from a verifier.
+  static String derivePkceChallenge(String codeVerifier) {
+    final Digest digest = sha256.convert(ascii.encode(codeVerifier));
+    return base64UrlEncode(digest.bytes).replaceAll('=', '');
+  }
+
+  /// Parses an OAuth callback URL (`?code=...` or `?error=...`) or raw code.
+  static ({String code, String? error, String? errorDescription})
+  parseOAuthCallbackInput(String input) {
+    final String trimmed = input.trim();
+    final Uri? uri = Uri.tryParse(trimmed);
+    if (uri != null &&
+        (uri.queryParameters.containsKey('code') ||
+            uri.queryParameters.containsKey('error'))) {
+      return (
+        code: uri.queryParameters['code'] ?? '',
+        error: uri.queryParameters['error'],
+        errorDescription: uri.queryParameters['error_description'],
+      );
+    }
+    return (code: trimmed, error: null, errorDescription: null);
+  }
 }
 
 const String _sessionStorageKey = 'po_clinical_auth_session_v1';
@@ -66,6 +121,25 @@ class LocalOfflineAuthRepository implements AuthRepository {
     throw const OfflineException(
       'Cloud backend is not configured. Supply SUPABASE_URL and '
       'SUPABASE_ANON_KEY via --dart-define to create a cloud account.',
+    );
+  }
+
+  @override
+  SupabaseOAuthPending beginGoogleOAuth({required String redirectUri}) {
+    throw const OfflineException(
+      'Cloud backend is not configured. Rebuild with SUPABASE_URL and '
+      'SUPABASE_ANON_KEY to enable Sign in with Google.',
+    );
+  }
+
+  @override
+  Future<AuthSession> completeGoogleOAuth({
+    required SupabaseOAuthPending pending,
+    required String authCode,
+  }) async {
+    throw const OfflineException(
+      'Cloud backend is not configured. Rebuild with SUPABASE_URL and '
+      'SUPABASE_ANON_KEY to enable Sign in with Google.',
     );
   }
 
@@ -184,6 +258,66 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
+  SupabaseOAuthPending beginGoogleOAuth({required String redirectUri}) {
+    final String trimmedRedirect = redirectUri.trim();
+    if (trimmedRedirect.isEmpty) {
+      throw const AuthException(
+        'Missing redirect URI for Google OAuth sign-in.',
+      );
+    }
+    final String verifier = AuthRepository.generatePkceVerifier();
+    final String challenge = AuthRepository.derivePkceChallenge(verifier);
+    final Uri authorizeUri = Uri.parse(
+      '${_env.supabaseUrl}/auth/v1/authorize',
+    ).replace(
+      queryParameters: <String, String>{
+        'provider': 'google',
+        'redirect_to': trimmedRedirect,
+        'code_challenge': challenge,
+        'code_challenge_method': 's256',
+        'access_type': 'offline',
+        'prompt': 'select_account',
+      },
+    );
+    return SupabaseOAuthPending(
+      authorizeUri: authorizeUri,
+      redirectUri: trimmedRedirect,
+      codeVerifier: verifier,
+      codeChallenge: challenge,
+    );
+  }
+
+  @override
+  Future<AuthSession> completeGoogleOAuth({
+    required SupabaseOAuthPending pending,
+    required String authCode,
+  }) async {
+    final String trimmedCode = authCode.trim();
+    if (trimmedCode.isEmpty) {
+      throw const AuthException(
+        'Google sign-in did not return an authorization code.',
+      );
+    }
+    try {
+      final Response<Map<String, Object?>> res = await _dio
+          .post<Map<String, Object?>>(
+            '/auth/v1/token',
+            queryParameters: <String, String>{'grant_type': 'pkce'},
+            data: <String, String>{
+              'auth_code': trimmedCode,
+              'code_verifier': pending.codeVerifier,
+            },
+          );
+      final AuthSession parsed = _parseAuthResponse(res.data ?? const {});
+      final AuthSession session = await _enrichClinicMembership(parsed);
+      await _persist(session);
+      return session;
+    } on DioException catch (e) {
+      throw AuthException('Google sign-in failed: ${_extractError(e)}');
+    }
+  }
+
+  @override
   Future<AuthSession?> refreshSession(AuthSession current) async {
     if (current.refreshToken == null || current.refreshToken!.isEmpty) {
       return null;
@@ -261,6 +395,7 @@ class SupabaseAuthRepository implements AuthRepository {
       email: (user['email'] as String?) ?? '',
       fullName:
           (meta['full_name'] as String?) ??
+          (meta['name'] as String?) ??
           (user['email'] as String?) ??
           'Clinician',
       clinicId: (appMeta['clinic_id'] as String?) ?? fallbackClinicId,

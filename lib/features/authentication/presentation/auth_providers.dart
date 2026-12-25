@@ -22,6 +22,38 @@ final Provider<AuthRepository> authRepositoryProvider =
       return LocalOfflineAuthRepository(storage);
     });
 
+const String _offlineGuestKey = 'po_clinical_offline_guest_v1';
+
+/// Tracks whether the clinician chose to continue offline without signing in
+/// on the first-open welcome gate.
+class OfflineGuestModeNotifier extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    final String? raw = await ref
+        .watch(secureStorageServiceProvider)
+        .read(key: _offlineGuestKey);
+    return raw == 'true';
+  }
+
+  Future<void> enableOfflineGuest() async {
+    await ref
+        .read(secureStorageServiceProvider)
+        .write(key: _offlineGuestKey, value: 'true');
+    state = const AsyncData<bool>(true);
+  }
+
+  Future<void> clearOfflineGuest() async {
+    await ref.read(secureStorageServiceProvider).delete(key: _offlineGuestKey);
+    state = const AsyncData<bool>(false);
+  }
+}
+
+final AsyncNotifierProvider<OfflineGuestModeNotifier, bool>
+offlineGuestModeProvider =
+    AsyncNotifierProvider<OfflineGuestModeNotifier, bool>(
+      OfflineGuestModeNotifier.new,
+    );
+
 /// Active authentication session notifier (offline local mode or cloud JWT).
 class AuthSessionNotifier extends AsyncNotifier<AuthSession?> {
   @override
@@ -33,6 +65,7 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSession?> {
     final AuthSession session = await ref
         .read(authRepositoryProvider)
         .signIn(email: email, password: password);
+    await ref.read(offlineGuestModeProvider.notifier).clearOfflineGuest();
     state = AsyncData<AuthSession?>(session);
   }
 
@@ -44,15 +77,30 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSession?> {
     final AuthSession session = await ref
         .read(authRepositoryProvider)
         .signUp(email: email, password: password, fullName: fullName);
+    await ref.read(offlineGuestModeProvider.notifier).clearOfflineGuest();
+    state = AsyncData<AuthSession?>(session);
+  }
+
+  Future<void> completeGoogleOAuth({
+    required SupabaseOAuthPending pending,
+    required String authCode,
+  }) async {
+    final AuthSession session = await ref
+        .read(authRepositoryProvider)
+        .completeGoogleOAuth(pending: pending, authCode: authCode);
+    await ref.read(offlineGuestModeProvider.notifier).clearOfflineGuest();
     state = AsyncData<AuthSession?>(session);
   }
 
   Future<void> signOut() async {
     await ref.read(authRepositoryProvider).signOut();
     final EnvironmentConfig env = ref.read(environmentConfigProvider);
-    state = AsyncData<AuthSession?>(
-      env.hasCloudBackend ? null : defaultOfflineSession(),
-    );
+    if (env.hasCloudBackend) {
+      await ref.read(offlineGuestModeProvider.notifier).clearOfflineGuest();
+      state = const AsyncData<AuthSession?>(null);
+    } else {
+      state = AsyncData<AuthSession?>(defaultOfflineSession());
+    }
   }
 
   Future<void> switchLocalRole(UserRole role) async {

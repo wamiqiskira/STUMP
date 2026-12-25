@@ -1,26 +1,29 @@
-# P&O Clinical Studio — `v1.2.0-beta.2` Release Notes
+# P&O Clinical Studio — `v1.3.0-beta.1` Release Notes
 
-**Production-signed, Supabase cloud-connected release fixing Sign in with ChatGPT (SIWC) to follow OpenAI's official open-source dynamic registration protocol — zero OpenAI form submission, zero custom domain, zero manual Client ID entry.**
+**Production-signed, Supabase cloud-connected release adding first-open Sign in with Google (OAuth 2.0 + PKCE `s256` over local `127.0.0.1` loopback), a clean `/welcome` onboarding gate (with email sign-in & offline-first fallback), and reusable loopback OAuth infrastructure alongside open-source SIWC.**
 
 ## Download & Integrity
-- **APK:** `po-clinical-studio-v1.2.0-beta.2-signed-cloud-release.apk`
-- **Size:** `71.49 MB` (`74,961,461` bytes)
-- **APK SHA-256:** `559e65e1892de71b802e0b74aa94b13751b5701273602552a07844af0ce29a41`
+- **APK:** `po-clinical-studio-v1.3.0-beta.1-signed-cloud-release.apk`
+- **Size:** `71.58 MB` (`75,059,765` bytes)
+- **APK SHA-256:** `8e57d3cff277e063c51f0a1138c07305b42c4287f8ab6ed86e3040edc2ac0260`
 - **Application ID:** `org.poclinicalstudio.app` (`minSdk = 24`, Android 7.0+)
-- **Signer Cert SHA-256:** `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86` *(updates in-place over `v1.2.0-beta.1`!)*
+- **Signer Cert SHA-256:** `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86` *(updates in-place over `v1.2.0-beta.2`!)*
 - **Cloud Backend:** `https://rpvyuwanaoicvgfwywlo.supabase.co` (`ap-northeast-2`, Postgres `17.12`).
 
-## What's Fixed in `v1.2.0-beta.2`
-- **No OpenAI Form Submission or Custom Domain Required:** Removed the placeholder `org.poclinicalstudio.app://oauth/siwc-callback` scheme and manual `oaiapp_...` prompt.
-- **Open-Source Dynamic Registration (`dynamic_agent_client`):** First-time sign-in uses `client_id=dynamic_agent_client`, persistent device `ext_agent_host_id` (`urn:uuid:...`), `resource=https://api.openai.com/v1`, and `agent_name_hint=P&O Clinical Studio`. OpenAI returns a per-user issued `oaiapp_...` client ID in the callback, which is persisted locally for returning sign-ins (`agent_name_hint` omitted) and refresh rotation.
-- **Automatic Local Loopback Callback (`http://127.0.0.1:<port>/auth/callback`):** Starts an ephemeral `127.0.0.1` HTTP server only during sign-in (with loopback-only Android `network_security_config.xml`), shows a clean confirmation page, captures query params automatically, and shuts down immediately. Includes a `"Paste callback URL instead"` fallback and `"Switch account / reset"` action.
-- **Streaming SIWC Responses API:** Auto-discovers available model slugs via `GET /v1/models` (`visibility == "list"`), sends `store: false` and `stream: true` on `POST /v1/responses`, and parses SSE `response.output_text.delta` / `response.completed` / `response.failed` events cleanly.
+## What's New in `v1.3.0-beta.1`
+- **First-Open `/welcome` Sign-In Gate:** Cloud-configured builds greet users with a MindOverMeter-styled onboarding screen featuring:
+  - **`Continue with Google`** (one-tap browser sign-in via Supabase Auth OAuth 2.0 + PKCE `s256` over an ephemeral `http://127.0.0.1:<port>/auth/callback` listener, custom offline vector Google "G" badge, and `"Paste callback URL instead"` fallback).
+  - **Inline Email Sign-In / Create Account** card.
+  - **`Continue offline without account`** fallback (local SQLite remains 100% functional offline; sign in anytime from Settings).
+- **Settings → Account & Cloud Access:** Also includes **`Continue with Google`** above the email sign-in card.
+- **Shared `OAuthLoopbackServer`:** Unified local loopback callback listener shared between Supabase Google OAuth and OpenAI open-source Sign in with ChatGPT (SIWC).
+- **Zero Secrets in Repo or APK:** No Supabase `service_role` / `sb_secret_` keys, Google client secrets, or OpenAI keys are committed or bundled. Only the public `SUPABASE_URL` and `sb_publishable_...` key are supplied via `--dart-define`, protected by RLS across all 41 tables.
 
 ## Verification Summary
 - **Secret Audit:** PASS (`SECRET_HITS=0`)
-- **Formatting:** PASS (`159 files`)
+- **Formatting:** PASS (`164 files`)
 - **Static Analysis (`flutter analyze`):** PASS (`No issues found!`)
 - **Foreign Keys (`SQL_REFERENCES_COUNT`):** PASS (`112`)
-- **Automated Tests:** PASS (**`75 passed, 0 failed`**)
+- **Automated Tests:** PASS (**`80 passed, 0 failed`**)
 - **APK Signature (`apksigner.bat`):** PASS (`upload` keystore verified)
-- **Release APK Build:** PASS (`71.49 MB`)
+- **Release APK Build:** PASS (`71.58 MB`)

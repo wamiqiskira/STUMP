@@ -33,10 +33,15 @@ class EnvironmentConfig {
     required this.environment,
     required this.supabaseUrl,
     required this.supabaseAnonKey,
+    this.authRedirectUri = defaultAuthRedirectUri,
     this.siwcClientId = '',
     this.siwcRedirectUri = defaultSiwcRedirectUri,
     this.siwcModel = '',
   });
+
+  /// Empty by default: activates automatic `http://127.0.0.1:<port>/auth/callback`
+  /// for Supabase OAuth providers (e.g. Sign in with Google).
+  static const String defaultAuthRedirectUri = '';
 
   /// Empty by default: activates automatic `http://127.0.0.1:<port>/auth/callback`.
   static const String defaultSiwcRedirectUri = '';
@@ -47,6 +52,10 @@ class EnvironmentConfig {
     const String anonKey = String.fromEnvironment(
       'SUPABASE_ANON_KEY',
       defaultValue: '',
+    );
+    const String authRedirect = String.fromEnvironment(
+      'AUTH_REDIRECT_URI',
+      defaultValue: defaultAuthRedirectUri,
     );
     const String siwcId = String.fromEnvironment(
       'SIWC_CLIENT_ID',
@@ -64,6 +73,7 @@ class EnvironmentConfig {
       environment: AppEnvironment.parse(env),
       supabaseUrl: url.trim(),
       supabaseAnonKey: anonKey.trim(),
+      authRedirectUri: authRedirect.trim(),
       siwcClientId: siwcId.trim(),
       siwcRedirectUri: siwcRedirect.trim(),
       siwcModel: siwcModel.trim(),
@@ -73,6 +83,7 @@ class EnvironmentConfig {
   final AppEnvironment environment;
   final String supabaseUrl;
   final String supabaseAnonKey;
+  final String authRedirectUri;
   final String siwcClientId;
   final String siwcRedirectUri;
   final String siwcModel;

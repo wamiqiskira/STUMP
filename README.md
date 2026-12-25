@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `v1.2.0-beta.1` — **MindOverMeter-inspired UI revamp (bundled offline Uncut Sans OFL font + warm cream/forest & pine/mint theme), fixed phone longitudinal diagram width, inline Examination dropdowns & History quick actions, production-signed, Supabase cloud-connected (`rpvyuwanaoicvgfwywlo`).** See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
+> **Current Status:** `v1.3.0-beta.1` — **First-open Sign in with Google (Supabase Auth OAuth 2.0 + PKCE `s256` over local `127.0.0.1` loopback), welcome onboarding gate (with email sign-in & offline-first fallback), open-source Sign in with ChatGPT (SIWC) dynamic registration, MindOverMeter UI theme (offline Uncut Sans OFL), production-signed, Supabase cloud-connected (`rpvyuwanaoicvgfwywlo`).** See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## What P&O Clinical Studio Is
 
