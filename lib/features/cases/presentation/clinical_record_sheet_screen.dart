@@ -523,7 +523,7 @@ class _ClinicalRecordSheetScreenState
           geometry: const AnatomyAnnotationGeometry(
             points: <Vec3>[Vec3(0, 0, 0)],
           ),
-          notes: 'Clinic paper sketch (${doc.strokes.length} marks)',
+          notes: 'Clinic paper sketch (${doc.totalMarkCount} marks)',
         );
     // Keep full sketch JSON cleanly inside geometryJson for exact reload.
     final db = ref.read(appDatabaseProvider);
@@ -1243,11 +1243,13 @@ class _ClinicalRecordSheetScreenState
                         // SECTION 3 — Freehand Clinic Paper Sketchpad
                         KeyedSubtree(
                           key: _kSketch,
-                          child: ClinicalSketchpadWidget(
-                            initialDoc: _sketchDoc,
-                            onSaveSketch:
-                                (ClinicalSketchDoc doc) =>
-                                    unawaited(_saveSketch(doc)),
+                          child: RepaintBoundary(
+                            child: ClinicalSketchpadWidget(
+                              initialDoc: _sketchDoc,
+                              onSaveSketch:
+                                  (ClinicalSketchDoc doc) =>
+                                      unawaited(_saveSketch(doc)),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 16),

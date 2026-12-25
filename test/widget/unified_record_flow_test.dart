@@ -9,6 +9,7 @@ import 'package:po_clinical_studio/database/database.dart';
 import 'package:po_clinical_studio/database/database_provider.dart';
 import 'package:po_clinical_studio/features/authentication/presentation/auth_providers.dart';
 import 'package:po_clinical_studio/features/cases/domain/case_form_data.dart';
+import 'package:po_clinical_studio/features/measurements/domain/anatomical_diagram_models.dart';
 import 'package:po_clinical_studio/features/patients/domain/patient_form_data.dart';
 
 class _MemStorage extends SecureStorageService {
@@ -271,6 +272,56 @@ void main() {
         await tester.tapAt(tester.getCenter(canvas));
         await tester.pumpAndSettle();
         expect(find.text('Save sketch (1 marks)'), findsOneWidget);
+
+        // Switch to Longitudinal & Sound side rough diagram sheets and stamp each.
+        final Finder longTab = find.byKey(
+          const ValueKey<String>('sketch_tab_longitudinal'),
+        );
+        await tester.ensureVisible(longTab);
+        await tester.pumpAndSettle();
+        await tester.tap(longTab);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(canvas);
+        await tester.tapAt(tester.getCenter(canvas));
+        await tester.pumpAndSettle();
+
+        final Finder soundTab = find.byKey(
+          const ValueKey<String>('sketch_tab_sound_side'),
+        );
+        await tester.ensureVisible(soundTab);
+        await tester.pumpAndSettle();
+        await tester.tap(soundTab);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(canvas);
+        await tester.tapAt(tester.getCenter(canvas));
+        await tester.pumpAndSettle();
+        expect(find.text('Save sketch (3 marks)'), findsOneWidget);
+
+        final Finder saveSketchBtn = find.text('Save sketch (3 marks)');
+        await tester.ensureVisible(saveSketchBtn);
+        await tester.tap(saveSketchBtn);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 220)),
+        );
+        await tester.pumpAndSettle();
+
+        final anns = await db.select(db.anatomicalAnnotations).get();
+        expect(anns.any((a) => a.annotationType == 'clinical_sketch'), isTrue);
+        final String savedSketchJson =
+            anns
+                .firstWhere((a) => a.annotationType == 'clinical_sketch')
+                .geometryJson;
+        final ClinicalSketchDoc decoded = ClinicalSketchDoc.fromJsonString(
+          savedSketchJson,
+        );
+        expect(decoded.totalMarkCount, 3);
+        expect(decoded.nonEmptySheets.length, 3);
+        expect(
+          decoded.sheetFor(SketchSheetTab.circumference).strokes.length,
+          1,
+        );
+        expect(decoded.sheetFor(SketchSheetTab.longitudinal).strokes.length, 1);
+        expect(decoded.sheetFor(SketchSheetTab.soundSide).strokes.length, 1);
 
         // Dirty diagram value triggers unsaved-changes confirmation on Back.
         final Finder circ0 = find.descendant(

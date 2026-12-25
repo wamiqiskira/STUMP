@@ -119,7 +119,7 @@ void main() {
           ),
         ],
         clinicalSketchJson:
-            '{"template":"bk_limb","title":"Clinic rough diagram","strokes":[{"id":"1","tool":"pen","colorValue":4279179050,"strokeWidth":2.5,"points":[[0.1,0.2],[0.5,0.4],[0.8,0.6]]},{"id":"2","tool":"dimension_line","colorValue":4279203438,"strokeWidth":2.0,"points":[[0.1,0.8],[0.9,0.8]]},{"id":"3","tool":"circumference_ring","colorValue":4292617766,"strokeWidth":2.0,"points":[[0.3,0.2],[0.45,0.7]]},{"id":"4","tool":"label_pin","colorValue":4279179050,"strokeWidth":2.0,"points":[[0.4,0.5]],"text":"MPT"}]}',
+            '{"template":"bk_limb","title":"Clinic rough diagram","strokes":[{"id":"1","tool":"pen","colorValue":4279179050,"strokeWidth":2.5,"points":[[0.1,0.2],[0.5,0.4],[0.8,0.6]]}],"sheets":[{"sheetId":"circumference","label":"Circumference","template":"bk_limb","strokes":[{"id":"1","tool":"circumference_ring","colorValue":4279203438,"strokeWidth":2.0,"points":[[0.3,0.2],[0.45,0.7]]}]},{"sheetId":"longitudinal","label":"Longitudinal","template":"ll_bilateral","strokes":[{"id":"2","tool":"dimension_line","colorValue":4279179050,"strokeWidth":2.0,"points":[[0.15,0.15],[0.15,0.85]]}]},{"sheetId":"sound_side","label":"Sound side","template":"ll_bilateral","strokes":[{"id":"3","tool":"label_pin","colorValue":4292617766,"strokeWidth":2.0,"points":[[0.55,0.5]],"text":"Sound 34 in"}]}]}',
       );
       final Uint8List bytes = await service.generate(
         type: PdfReportType.measurementSheet,

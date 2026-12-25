@@ -302,33 +302,59 @@ class Anatomy3dPainter extends CustomPainter {
   }
 
   /// Vertical 1-inch level ruler ticks along the left margin of the 3D viewport.
+  /// Highlights the active circumferential plane inch marker when enabled.
   void _paintOneInchLevelRuler(Canvas canvas, Size size) {
+    final Color baseInk = (isDark ? Colors.white : const Color(0xFF0F172A));
     final Paint tickPaint =
         Paint()
-          ..color = (isDark ? Colors.white : const Color(0xFF0F172A))
-              .withValues(alpha: 0.25)
+          ..color = baseInk.withValues(alpha: 0.25)
           ..strokeWidth = 1.0;
 
-    final double xBase = 26;
-    canvas.drawLine(
-      Offset(xBase, size.height * 0.14),
-      Offset(xBase, size.height * 0.86),
-      tickPaint,
-    );
+    final double xBase = 28;
+    final double yTop = size.height * 0.14;
+    final double yBot = size.height * 0.86;
+    canvas.drawLine(Offset(xBase, yTop), Offset(xBase, yBot), tickPaint);
+
+    final int? activeInch =
+        circumferencePlaneY == null
+            ? null
+            : (((1.0 - (circumferencePlaneY! + 1.0) / 2.0) * 12).round()).clamp(
+              0,
+              12,
+            );
 
     const int inchCount = 12;
     for (int i = 0; i <= inchCount; i++) {
-      final double y = size.height * (0.14 + (i / inchCount) * (0.86 - 0.14));
-      canvas.drawLine(Offset(xBase, y), Offset(xBase + 8, y), tickPaint);
-      if (i % 2 == 0) {
+      final double y = yTop + (i / inchCount) * (yBot - yTop);
+      final bool isActive = activeInch == i;
+      if (isActive) {
+        final Paint activePaint =
+            Paint()
+              ..color = const Color(0xFFD97706)
+              ..strokeWidth = 2.0;
+        canvas.drawLine(Offset(xBase, y), Offset(xBase + 14, y), activePaint);
+        canvas.drawLine(
+          Offset(xBase + 18, y),
+          Offset(size.width * 0.36, y),
+          Paint()
+            ..color = const Color(0xFFD97706).withValues(alpha: 0.35)
+            ..strokeWidth = 1.0,
+        );
+      } else {
+        canvas.drawLine(Offset(xBase, y), Offset(xBase + 8, y), tickPaint);
+      }
+      if (i % 2 == 0 || isActive) {
         final TextPainter tp = TextPainter(
           text: TextSpan(
             text: '$i"',
             style: TextStyle(
-              fontSize: 9.5,
-              fontWeight: FontWeight.w600,
-              color: (isDark ? Colors.white : const Color(0xFF334155))
-                  .withValues(alpha: 0.65),
+              fontSize: isActive ? 10.5 : 9.5,
+              fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+              color:
+                  isActive
+                      ? const Color(0xFFD97706)
+                      : (isDark ? Colors.white : const Color(0xFF334155))
+                          .withValues(alpha: 0.65),
             ),
           ),
           textDirection: TextDirection.ltr,

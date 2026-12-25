@@ -151,4 +151,104 @@ void main() {
       }
     },
   );
+
+  test(
+    'ClinicalSketchDoc round-trips multi-sheet clinic notebook and preserves legacy JSON compatibility',
+    () {
+      const ClinicalSketchDoc notebook = ClinicalSketchDoc(
+        template: SketchBackgroundTemplate.bkLimb,
+        strokes: <SketchStroke>[
+          SketchStroke(
+            id: 'c1',
+            tool: 'circumference_ring',
+            colorValue: 0xFF0F766E,
+            strokeWidth: 2.0,
+            points: <List<double>>[
+              <double>[0.2, 0.3],
+              <double>[0.4, 0.7],
+            ],
+          ),
+        ],
+        sheets: <ClinicalSketchSheet>[
+          ClinicalSketchSheet(
+            sheetId: 'circumference',
+            label: 'Circumference',
+            template: SketchBackgroundTemplate.bkLimb,
+            strokes: <SketchStroke>[
+              SketchStroke(
+                id: 'c1',
+                tool: 'circumference_ring',
+                colorValue: 0xFF0F766E,
+                strokeWidth: 2.0,
+                points: <List<double>>[
+                  <double>[0.2, 0.3],
+                  <double>[0.4, 0.7],
+                ],
+              ),
+            ],
+          ),
+          ClinicalSketchSheet(
+            sheetId: 'longitudinal',
+            label: 'Longitudinal',
+            template: SketchBackgroundTemplate.lowerLimbBilateral,
+            strokes: <SketchStroke>[
+              SketchStroke(
+                id: 'l1',
+                tool: 'dimension_line',
+                colorValue: 0xFF0F172A,
+                strokeWidth: 2.5,
+                points: <List<double>>[
+                  <double>[0.2, 0.1],
+                  <double>[0.2, 0.9],
+                ],
+              ),
+            ],
+          ),
+          ClinicalSketchSheet(
+            sheetId: 'sound_side',
+            label: 'Sound side',
+            template: SketchBackgroundTemplate.lowerLimbBilateral,
+            strokes: <SketchStroke>[
+              SketchStroke(
+                id: 's1',
+                tool: 'label_pin',
+                colorValue: 0xFFDC2626,
+                strokeWidth: 2.0,
+                points: <List<double>>[
+                  <double>[0.5, 0.5],
+                ],
+                text: 'Sound 34 in',
+              ),
+            ],
+          ),
+          ClinicalSketchSheet(
+            sheetId: 'free_socket',
+            label: 'Free / socket',
+            template: SketchBackgroundTemplate.blank,
+            strokes: <SketchStroke>[],
+          ),
+        ],
+      );
+
+      final ClinicalSketchDoc decoded = ClinicalSketchDoc.fromJsonString(
+        notebook.toJsonString(),
+      );
+      expect(decoded.totalMarkCount, 3);
+      expect(decoded.nonEmptySheets.length, 3);
+      expect(decoded.sheetFor(SketchSheetTab.longitudinal).strokes.length, 1);
+      expect(
+        decoded.sheetFor(SketchSheetTab.soundSide).strokes.first.text,
+        'Sound 34 in',
+      );
+      expect(decoded.sheetFor(SketchSheetTab.freeSocket).strokes, isEmpty);
+
+      // Legacy single-sheet JSON compatibility
+      final ClinicalSketchDoc legacy = ClinicalSketchDoc.fromJsonString(
+        '{"template":"bk_limb","strokes":[{"id":"x","tool":"pen","colorValue":4279179050,"strokeWidth":2.0,"points":[[0.1,0.1],[0.2,0.2]]}]}',
+      );
+      expect(legacy.totalMarkCount, 1);
+      expect(legacy.nonEmptySheets.length, 1);
+      expect(legacy.sheetFor(SketchSheetTab.circumference).strokes.length, 1);
+    },
+  );
 }

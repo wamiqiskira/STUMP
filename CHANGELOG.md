@@ -2,6 +2,16 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.1.0-beta.3] — 2026-12-25
+
+### Added (Multi-Sheet Rough Clinic Diagram Notebook & 3D Active Ruler Highlight)
+- **4-Sheet Rough Clinic Diagram Notebook (`ClinicalSketchDoc`, `ClinicalSketchpadWidget`):** Separate drawable paper pages inside every clinical record matching real clinic sketching — **`Circumference`**, **`Longitudinal`**, **`Sound side`**, and **`Free / socket`** — each preserving its own background outline template, strokes, undo/redo stacks, and live tab mark count badges, while staying 100% backward-compatible with legacy single-sheet JSON.
+- **PDF Multi-Sheet Vector Export (`PdfReportService`):** Prints every non-empty sketch sheet with its title, background outline, vector strokes, length arrows, circumference rings, and ASCII-safe text labels.
+- **3D Anatomy Active 1-Inch Ruler Highlight (`Anatomy3dPainter`):** Highlights the active `circumferencePlaneY` inch marker on the vertical `0"`–`12"` ruler in amber with a horizontal guide line.
+- **Repaint Isolation (`ClinicalRecordSheetScreen`):** Wrapped `ClinicalSketchpadWidget` in `RepaintBoundary` and logged total mark count across all notebook sheets (`doc.totalMarkCount`).
+- **Tests:** Added multi-sheet round-trip + legacy compatibility unit test (`anatomical_diagram_test.dart`), multi-sheet PDF vector export test (`pdf_report_service_test.dart`), and strict multi-sheet tab-switching + SQLite persistence widget test (`unified_record_flow_test.dart`).
+- **Verification:** `0` secrets, `0` TODOs, `0` non-ASCII chars in PDF service, `156 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=111`, **`73 passed, 0 failed`**, Release APK **`71.08 MB`** (SHA-256 `ed58ceeffb9ae487f1542a593b6d610814276e4322a473c1e2722101d9236c88`).
+
 ## [1.1.0-beta.2] — 2026-12-25
 
 ### Fixed & Added (PDF Accuracy, Vector Clinic Sketch Export & One-Handed Clinic UX)

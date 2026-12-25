@@ -24,14 +24,28 @@ class ClinicalSketchpadWidget extends StatefulWidget {
 
 class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
   static const Uuid _uuid = Uuid();
-  late SketchBackgroundTemplate _template;
-  late List<SketchStroke> _strokes;
-  final List<List<SketchStroke>> _undoStack = <List<SketchStroke>>[];
-  final List<List<SketchStroke>> _redoStack = <List<SketchStroke>>[];
+  SketchSheetTab _activeTab = SketchSheetTab.circumference;
+  late Map<SketchSheetTab, SketchBackgroundTemplate> _templates;
+  late Map<SketchSheetTab, List<SketchStroke>> _sheetStrokes;
+  late Map<SketchSheetTab, List<List<SketchStroke>>> _undoStacks;
+  late Map<SketchSheetTab, List<List<SketchStroke>>> _redoStacks;
   SketchTool _tool = SketchTool.pen;
   int _colorValue = 0xFF0F172A;
   String? _armedStamp;
   SketchStroke? _activeStroke;
+
+  SketchBackgroundTemplate get _template => _templates[_activeTab]!;
+  List<SketchStroke> get _strokes => _sheetStrokes[_activeTab]!;
+  List<List<SketchStroke>> get _undoStack => _undoStacks[_activeTab]!;
+  List<List<SketchStroke>> get _redoStack => _redoStacks[_activeTab]!;
+
+  int get _totalMarkCount {
+    int sum = 0;
+    for (final List<SketchStroke> list in _sheetStrokes.values) {
+      sum += list.length;
+    }
+    return sum;
+  }
 
   static const List<String> _quickStamps = <String>[
     'MPT',
@@ -42,11 +56,29 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
     'Tender',
   ];
 
+  void _loadFromDoc(ClinicalSketchDoc doc) {
+    _templates = <SketchSheetTab, SketchBackgroundTemplate>{
+      for (final SketchSheetTab tab in SketchSheetTab.values)
+        tab: doc.sheetFor(tab).template,
+    };
+    _sheetStrokes = <SketchSheetTab, List<SketchStroke>>{
+      for (final SketchSheetTab tab in SketchSheetTab.values)
+        tab: List<SketchStroke>.from(doc.sheetFor(tab).strokes),
+    };
+    _undoStacks = <SketchSheetTab, List<List<SketchStroke>>>{
+      for (final SketchSheetTab tab in SketchSheetTab.values)
+        tab: <List<SketchStroke>>[],
+    };
+    _redoStacks = <SketchSheetTab, List<List<SketchStroke>>>{
+      for (final SketchSheetTab tab in SketchSheetTab.values)
+        tab: <List<SketchStroke>>[],
+    };
+  }
+
   @override
   void initState() {
     super.initState();
-    _template = widget.initialDoc.template;
-    _strokes = List<SketchStroke>.from(widget.initialDoc.strokes);
+    _loadFromDoc(widget.initialDoc);
   }
 
   @override
@@ -54,10 +86,7 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialDoc.toJsonString() !=
         widget.initialDoc.toJsonString()) {
-      _template = widget.initialDoc.template;
-      _strokes = List<SketchStroke>.from(widget.initialDoc.strokes);
-      _undoStack.clear();
-      _redoStack.clear();
+      _loadFromDoc(widget.initialDoc);
     }
   }
 
@@ -171,7 +200,7 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
     if (next.length != before) {
       setState(() {
         _pushHistory();
-        _strokes = next;
+        _sheetStrokes[_activeTab] = next;
       });
     }
   }
@@ -202,7 +231,7 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
                         ? null
                         : () => setState(() {
                           _redoStack.add(List<SketchStroke>.from(_strokes));
-                          _strokes = _undoStack.removeLast();
+                          _sheetStrokes[_activeTab] = _undoStack.removeLast();
                         }),
               ),
               IconButton(
@@ -213,7 +242,7 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
                         ? null
                         : () => setState(() {
                           _undoStack.add(List<SketchStroke>.from(_strokes));
-                          _strokes = _redoStack.removeLast();
+                          _sheetStrokes[_activeTab] = _redoStack.removeLast();
                         }),
               ),
               IconButton(
@@ -230,6 +259,32 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
             ],
           ),
           const SizedBox(height: 6),
+          // Separate rough clinic diagram sheets: Circumference, Longitudinal, Sound side, Free / socket
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children:
+                  SketchSheetTab.values.map((SketchSheetTab tab) {
+                    final int count = _sheetStrokes[tab]!.length;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        key: ValueKey<String>('sketch_tab_${tab.id}'),
+                        label: Text(
+                          count > 0 ? '${tab.label} ($count)' : tab.label,
+                        ),
+                        selected: _activeTab == tab,
+                        onSelected:
+                            (_) => setState(() {
+                              _activeTab = tab;
+                              _activeStroke = null;
+                            }),
+                      ),
+                    );
+                  }).toList(),
+            ),
+          ),
+          const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -239,9 +294,12 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
                         (SketchBackgroundTemplate t) => Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
+                            visualDensity: VisualDensity.compact,
                             label: Text(t.label),
                             selected: _template == t,
-                            onSelected: (_) => setState(() => _template = t),
+                            onSelected:
+                                (_) =>
+                                    setState(() => _templates[_activeTab] = t),
                           ),
                         ),
                       )
@@ -372,15 +430,31 @@ class _ClinicalSketchpadWidgetState extends State<ClinicalSketchpadWidget> {
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton.tonalIcon(
-              onPressed:
-                  () => widget.onSaveSketch(
-                    ClinicalSketchDoc(
-                      template: _template,
-                      strokes: List<SketchStroke>.from(_strokes),
-                    ),
+              onPressed: () {
+                final List<ClinicalSketchSheet> builtSheets =
+                    SketchSheetTab.values
+                        .map(
+                          (SketchSheetTab tab) => ClinicalSketchSheet(
+                            sheetId: tab.id,
+                            label: tab.label,
+                            template: _templates[tab]!,
+                            strokes: List<SketchStroke>.from(
+                              _sheetStrokes[tab]!,
+                            ),
+                          ),
+                        )
+                        .toList();
+                final ClinicalSketchSheet primary = builtSheets.first;
+                widget.onSaveSketch(
+                  ClinicalSketchDoc(
+                    template: primary.template,
+                    strokes: primary.strokes,
+                    sheets: builtSheets,
                   ),
+                );
+              },
               icon: const Icon(Icons.save_outlined, size: 18),
-              label: Text('Save sketch (${_strokes.length} marks)'),
+              label: Text('Save sketch ($_totalMarkCount marks)'),
             ),
           ),
         ],

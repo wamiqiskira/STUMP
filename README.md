@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `v1.1.0-beta.2` — **Phases 0–13 complete + BYO ChatGPT (SIWC) + Ottobock-Style 1-Inch Diagrams + Unified Single-Page Clinical Record + Notes-Style Home + Printable Vector Sketch & Unit-Converted PDFs.** All 12 core clinical workstation modules operate offline-first with verified zero-overflow `390×844` phone layouts. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
+> **Current Status:** `v1.1.0-beta.3` — **Phases 0–13 complete + BYO ChatGPT (SIWC) + Ottobock-Style 1-Inch Diagrams + Unified Single-Page Clinical Record + Notes-Style Home + 4-Sheet Rough Clinic Diagram Notebook + Printable Multi-Sheet PDF.** All 12 core clinical workstation modules operate offline-first with verified zero-overflow `390×844` phone layouts. See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## What P&O Clinical Studio Is
 

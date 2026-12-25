@@ -571,12 +571,29 @@ class PdfReportService {
     );
   }
 
-  /// Renders the clinician's rough paper sketchpad as crisp vector strokes + labels on PDF.
+  /// Renders every non-empty clinic rough paper diagram sheet (Circumference,
+  /// Longitudinal, Sound side, Free / socket) with vector strokes & ASCII labels.
   pw.Widget _buildClinicalSketchVectorBox(String sketchJson) {
     final ClinicalSketchDoc doc = ClinicalSketchDoc.fromJsonString(sketchJson);
-    if (doc.strokes.isEmpty) return pw.SizedBox();
+    final List<ClinicalSketchSheet> sheets = doc.nonEmptySheets;
+    if (sheets.isEmpty) return pw.SizedBox();
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children:
+          sheets
+              .map(
+                (ClinicalSketchSheet sheet) => pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 8),
+                  child: _buildSingleSketchSheetPdf(sheet),
+                ),
+              )
+              .toList(),
+    );
+  }
+
+  pw.Widget _buildSingleSketchSheetPdf(ClinicalSketchSheet sheet) {
     const double boxW = 460;
-    const double boxH = 150;
+    const double boxH = 144;
     return pw.Container(
       padding: const pw.EdgeInsets.all(8),
       decoration: pw.BoxDecoration(
@@ -587,7 +604,7 @@ class PdfReportService {
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: <pw.Widget>[
           pw.Text(
-            'Clinic rough diagram (${doc.template.label})',
+            'Clinic diagram: ${sheet.label} (${sheet.template.label})',
             style: const pw.TextStyle(
               fontSize: 9,
               fontWeight: pw.FontWeight.bold,
@@ -603,18 +620,16 @@ class PdfReportService {
                 pw.Positioned.fill(
                   child: pw.CustomPaint(
                     painter: (PdfGraphics canvas, PdfPoint size) {
-                      // Faint border grid frame
                       canvas
                         ..setColor(PdfColors.grey200)
                         ..setLineWidth(0.5)
                         ..drawRect(0, 0, size.x, size.y)
                         ..strokePath();
 
-                      // Light background template guide matching clinic sketchpad
                       canvas
                         ..setColor(PdfColors.grey300)
                         ..setLineWidth(1.0);
-                      switch (doc.template) {
+                      switch (sheet.template) {
                         case SketchBackgroundTemplate.blank:
                           break;
                         case SketchBackgroundTemplate.bkLimb:
@@ -698,7 +713,7 @@ class PdfReportService {
                             ..strokePath();
                       }
 
-                      for (final SketchStroke st in doc.strokes) {
+                      for (final SketchStroke st in sheet.strokes) {
                         if (st.points.isEmpty) continue;
                         final PdfColor col = PdfColor.fromInt(st.colorValue);
                         canvas
@@ -752,8 +767,7 @@ class PdfReportService {
                     },
                   ),
                 ),
-                // Overlay ASCII-safe text labels for every label_pin stroke
-                for (final SketchStroke st in doc.strokes)
+                for (final SketchStroke st in sheet.strokes)
                   if (st.tool == 'label_pin' &&
                       st.points.isNotEmpty &&
                       st.text != null &&

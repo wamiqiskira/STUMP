@@ -389,22 +389,152 @@ class SketchStroke {
   }
 }
 
+/// Separate clinic paper diagram pages matching real clinical paper sketching:
+/// longitudinal, sound side, circumference, and free socket notes.
+enum SketchSheetTab {
+  circumference(
+    'circumference',
+    'Circumference',
+    SketchBackgroundTemplate.bkLimb,
+  ),
+  longitudinal(
+    'longitudinal',
+    'Longitudinal',
+    SketchBackgroundTemplate.lowerLimbBilateral,
+  ),
+  soundSide(
+    'sound_side',
+    'Sound side',
+    SketchBackgroundTemplate.lowerLimbBilateral,
+  ),
+  freeSocket('free_socket', 'Free / socket', SketchBackgroundTemplate.blank);
+
+  const SketchSheetTab(this.id, this.label, this.defaultTemplate);
+  final String id;
+  final String label;
+  final SketchBackgroundTemplate defaultTemplate;
+
+  static SketchSheetTab fromId(String raw) {
+    return SketchSheetTab.values.firstWhere(
+      (t) => t.id == raw,
+      orElse: () => SketchSheetTab.circumference,
+    );
+  }
+}
+
+/// One page inside a multi-sheet rough clinical diagram notebook.
+class ClinicalSketchSheet {
+  const ClinicalSketchSheet({
+    required this.sheetId,
+    required this.label,
+    required this.template,
+    required this.strokes,
+  });
+
+  final String sheetId;
+  final String label;
+  final SketchBackgroundTemplate template;
+  final List<SketchStroke> strokes;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'sheetId': sheetId,
+    'label': label,
+    'template': template.value,
+    'strokes': strokes.map((s) => s.toJson()).toList(),
+  };
+
+  factory ClinicalSketchSheet.fromJson(Map<String, Object?> json) {
+    final String id = (json['sheetId'] as String?) ?? 'circumference';
+    final SketchSheetTab tab = SketchSheetTab.fromId(id);
+    final List<Object?> rawStrokes =
+        (json['strokes'] as List<Object?>?) ?? const <Object?>[];
+    return ClinicalSketchSheet(
+      sheetId: id,
+      label: (json['label'] as String?) ?? tab.label,
+      template: SketchBackgroundTemplate.fromValue(
+        (json['template'] as String?) ?? tab.defaultTemplate.value,
+      ),
+      strokes:
+          rawStrokes
+              .whereType<Map<String, Object?>>()
+              .map(SketchStroke.fromJson)
+              .toList(),
+    );
+  }
+}
+
 /// Serializable document persisted into `anatomical_annotations` (`clinical_sketch`).
+///
+/// Supports both legacy single-sheet payloads (`template` + `strokes`) and
+/// multi-sheet clinic notebooks (`sheets`: Circumference, Longitudinal, Sound side,
+/// Free / socket) seamlessly.
 class ClinicalSketchDoc {
   const ClinicalSketchDoc({
     required this.template,
     required this.strokes,
     this.title = 'Clinic rough diagram',
+    this.sheets = const <ClinicalSketchSheet>[],
   });
 
   final SketchBackgroundTemplate template;
   final List<SketchStroke> strokes;
   final String title;
+  final List<ClinicalSketchSheet> sheets;
+
+  /// Total stroke/pin mark count across all notebook sheets.
+  int get totalMarkCount {
+    if (sheets.isNotEmpty) {
+      int sum = 0;
+      for (final ClinicalSketchSheet sh in sheets) {
+        sum += sh.strokes.length;
+      }
+      return sum;
+    }
+    return strokes.length;
+  }
+
+  /// Returns every non-empty sheet for PDF export or summary previews.
+  List<ClinicalSketchSheet> get nonEmptySheets {
+    if (sheets.isNotEmpty) {
+      return sheets.where((s) => s.strokes.isNotEmpty).toList();
+    }
+    if (strokes.isEmpty) return const <ClinicalSketchSheet>[];
+    return <ClinicalSketchSheet>[
+      ClinicalSketchSheet(
+        sheetId: 'circumference',
+        label: title,
+        template: template,
+        strokes: strokes,
+      ),
+    ];
+  }
+
+  /// Resolves the strokes & template for a given [tab].
+  ClinicalSketchSheet sheetFor(SketchSheetTab tab) {
+    for (final ClinicalSketchSheet sh in sheets) {
+      if (sh.sheetId == tab.id) return sh;
+    }
+    if (sheets.isEmpty && tab == SketchSheetTab.circumference) {
+      return ClinicalSketchSheet(
+        sheetId: tab.id,
+        label: tab.label,
+        template: template,
+        strokes: strokes,
+      );
+    }
+    return ClinicalSketchSheet(
+      sheetId: tab.id,
+      label: tab.label,
+      template: tab.defaultTemplate,
+      strokes: const <SketchStroke>[],
+    );
+  }
 
   String toJsonString() => jsonEncode(<String, Object?>{
     'template': template.value,
     'title': title,
     'strokes': strokes.map((s) => s.toJson()).toList(),
+    if (sheets.isNotEmpty) 'sheets': sheets.map((s) => s.toJson()).toList(),
   });
 
   factory ClinicalSketchDoc.fromJsonString(String raw) {
@@ -413,6 +543,8 @@ class ClinicalSketchDoc {
       if (decoded is Map<String, Object?>) {
         final List<Object?> rawStrokes =
             (decoded['strokes'] as List<Object?>?) ?? const <Object?>[];
+        final List<Object?> rawSheets =
+            (decoded['sheets'] as List<Object?>?) ?? const <Object?>[];
         return ClinicalSketchDoc(
           template: SketchBackgroundTemplate.fromValue(
             (decoded['template'] as String?) ?? 'bk_limb',
@@ -422,6 +554,11 @@ class ClinicalSketchDoc {
               rawStrokes
                   .whereType<Map<String, Object?>>()
                   .map(SketchStroke.fromJson)
+                  .toList(),
+          sheets:
+              rawSheets
+                  .whereType<Map<String, Object?>>()
+                  .map(ClinicalSketchSheet.fromJson)
                   .toList(),
         );
       }
