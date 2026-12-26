@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/errors/app_exception.dart';
 import '../../../core/services/app_foreground_waiter.dart';
 import '../../../core/services/app_providers.dart';
 import '../../../core/services/oauth_loopback_server.dart';
@@ -33,34 +34,54 @@ Future<({AuthSession? session, String? error})> runGoogleOAuthFlow({
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
   if (isMobile && env.hasGoogleWebClientId) {
+    String? nativeIdToken;
+    String? nativeAccessToken;
+    bool userCancelledNative = false;
     try {
       final GoogleSignIn googleSignIn = GoogleSignIn(
         serverClientId: env.googleWebClientId,
         scopes: const <String>['email', 'profile'],
       );
+      try {
+        await googleSignIn.signOut();
+      } catch (_) {
+        // Ignore if no previous Google session was cached.
+      }
       final GoogleSignInAccount? account = await googleSignIn.signIn();
       if (account == null) {
         // User explicitly cancelled the native account picker.
-        return (session: null, error: null);
+        userCancelledNative = true;
+      } else {
+        final GoogleSignInAuthentication googleAuth =
+            await account.authentication;
+        nativeIdToken = googleAuth.idToken;
+        nativeAccessToken = googleAuth.accessToken;
       }
-      final GoogleSignInAuthentication googleAuth =
-          await account.authentication;
-      final String? idToken = googleAuth.idToken;
-      if (idToken != null && idToken.trim().isNotEmpty) {
+    } catch (_) {
+      // Non-cancel native/Play Services configuration issue — fall back cleanly to PKCE browser flow.
+    }
+
+    if (userCancelledNative) {
+      return (session: null, error: null);
+    }
+
+    if (nativeIdToken != null && nativeIdToken.trim().isNotEmpty) {
+      try {
         await ref
             .read(authSessionProvider.notifier)
             .signInWithGoogleIdToken(
-              idToken: idToken,
-              accessToken: googleAuth.accessToken,
+              idToken: nativeIdToken,
+              accessToken: nativeAccessToken,
             );
         return (
           session: ref.read(authSessionProvider).valueOrNull,
           error: null,
         );
+      } on AuthException catch (e) {
+        return (session: null, error: e.message);
+      } catch (e) {
+        return (session: null, error: e.toString());
       }
-      // Missing idToken (e.g. Play Services quirk) — fall through to PKCE browser flow.
-    } catch (_) {
-      // Non-cancel native/Play Services configuration issue — fall back cleanly to PKCE browser flow.
     }
   }
 

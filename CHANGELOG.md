@@ -2,6 +2,14 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.4.0-beta.2] — 2026-12-26
+
+### Fixed (Native Android Google Sign-In Account Picker & Error Surfacing)
+- **Built with Native Google Sign-In (`GOOGLE_WEB_CLIENT_ID` via `--dart-define` only):** Android now opens the native **`P&O Clinical Studio`** Google account sheet directly (`POST /auth/v1/token?grant_type=id_token`) without opening a browser tab or showing `*.supabase.co`. Zero client IDs or secrets are committed to Git.
+- **Always Shows Account Picker (`google_oauth_flow.dart`):** Silently clears any cached native Google session (`googleSignIn.signOut()`) before `signIn()` so clinicians can always choose the right account.
+- **Direct Supabase Error Surfacing:** Separated the `signInWithGoogleIdToken(...)` call from the Play-Services fallback `try/catch` so server-side auth errors surface cleanly in the UI banner rather than silently dropping back to browser PKCE.
+- **Verification:** `SECRET_HITS=0`, `flutter analyze` zero issues, **`87 passed, 0 failed`**, Signed Cloud APK **`72.35 MB`** (`75,865,225` bytes, SHA-256 `60900c62007c8597f129c15e45ceee1020a951fa295508ea887f7b177fdc9263`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.4.0-beta.1] — 2026-12-26
 
 ### Fixed (Google & ChatGPT OAuth `Failed host lookup` + Dark-Mode Error Contrast)
