@@ -1,6 +1,6 @@
 # Development Status — P&O Clinical Studio
 
-_Last updated: 2026-12-26 (**`v1.4.0-beta.2` — Native Android Google Sign-In Sheet Active (`P&O Clinical Studio`) & Direct Error Surfacing**)_
+_Last updated: 2026-12-26 (**`v1.4.0-beta.3` — ChatGPT SIWC `invalid_grant` Fix & `@siwc/local` DevKit Alignment**)_
 
 ## Completed Phases & Milestones
 - **Phase 0–13 (`v1.0.0-rc.1`, `49ca577`):** Full 39-table Drift SQLite + PostgreSQL DDL/RLS/Storage/RPC backend, Patient Management, Cases & Device Library (11 categories, 91 devices), Measurement Engine & 25 `DRAFT` templates, Clinical Docs, Photography & 11-tool Vector Annotation, 3D Anatomy Studio, Auth, 9-step Sync Engine, AI Voice Assistant, Fabrication & Fitting (6 tabs), Offline PDF Reports (13 templates).
@@ -20,14 +20,18 @@ _Last updated: 2026-12-26 (**`v1.4.0-beta.2` — Native Android Google Sign-In S
 - **Native Android Google Sign-In Active (`v1.4.0-beta.2`):**
   - Rebuilt with build-time `--dart-define=GOOGLE_WEB_CLIENT_ID=...` (never committed to git) so Android opens the native **`P&O Clinical Studio`** account sheet directly via Supabase `grant_type=id_token`.
   - Clears cached Google session before `signIn()` so the picker always displays; surfaces Supabase auth errors directly instead of silently falling back to browser PKCE.
+- **ChatGPT SIWC `invalid_grant` Fix & `@siwc/local` DevKit Alignment (`v1.4.0-beta.3`):**
+  - Removed connection retries from single-use `authorization_code` POST and added DNS pre-warming for `auth.openai.com`.
+  - Added loopback `state` validation (`400` without closing listener), `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and `history.replaceState(null, "", "/auth/complete")`.
+  - Aligned PKCE verifier length (`32` bytes), defaulted `sendHostId: false`, saved issued `client_id` before token exchange, explicitly form-encoded bodies, omitted `text.format` on `/v1/responses` with fence stripping, added `Reset registration`, and upgraded error banners.
 
-## Final Verification Results (`v1.4.0-beta.2`)
+## Final Verification Results (`v1.4.0-beta.3`)
 | Check | Result |
 | --- | --- |
 | Secret scan (`lib/` & `android/app/src/`, zero client IDs/secrets) | **PASS** — `0` hardcoded secrets/keys |
 | `flutter analyze` | **PASS** — `No issues found!` |
-| `flutter test --timeout 30s -r expanded` | **PASS** — **`87 passed, 0 failed`** |
+| `flutter test --timeout 30s -r expanded` | **PASS** — **`88 passed, 0 failed`** |
 | `apksigner.bat verify --print-certs` | **PASS** — `upload` keystore (`c917dcd7...f86`) |
-| `flutter build apk --release` (signed cloud + native Google) | **PASS** — **`72.35 MB`** (`75,865,225` bytes) |
-| Signed Cloud APK SHA-256 | `60900c62007c8597f129c15e45ceee1020a951fa295508ea887f7b177fdc9263` |
+| `flutter build apk --release` (signed cloud + native Google) | **PASS** — **`72.35 MB`** (`75,865,333` bytes) |
+| Signed Cloud APK SHA-256 | `d837febc53f62f19da889020ebe2d41f3c40f568dbb2d472754fe2a52b1ef673` |
 | Signing Cert SHA-256 (public) | `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86` |

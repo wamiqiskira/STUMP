@@ -165,6 +165,7 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
         redirectUri: redirectUri,
         explicitClientId: env.hasSiwcClient ? env.siwcClientId : null,
       );
+      loopbackServer?.setExpectedState(pending.state);
 
       bool launched = false;
       try {
@@ -540,7 +541,7 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                               spacing: 8,
                               runSpacing: 8,
                               children: <Widget>[
-                                if (!isSiwcReady)
+                                if (!isSiwcReady) ...<Widget>[
                                   FilledButton.tonalIcon(
                                     onPressed:
                                         () => unawaited(_connectChatGpt()),
@@ -549,8 +550,31 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                                       size: 18,
                                     ),
                                     label: const Text('Continue with ChatGPT'),
-                                  )
-                                else ...<Widget>[
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () async {
+                                      await ref
+                                          .read(siwcSessionProvider.notifier)
+                                          .resetDynamicRegistration();
+                                      if (!context.mounted) return;
+                                      setState(() => _statusMessage = null);
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Cleared saved ChatGPT registration',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.restart_alt_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Reset registration'),
+                                  ),
+                                ] else ...<Widget>[
                                   OutlinedButton.icon(
                                     onPressed:
                                         () => unawaited(
@@ -834,13 +858,77 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                               ],
                             ),
                             if (_statusMessage != null) ...<Widget>[
-                              const SizedBox(height: 10),
-                              Text(
-                                _statusMessage!,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.statusWarning,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              const SizedBox(height: 12),
+                              Builder(
+                                builder: (BuildContext context) {
+                                  final bool isDark =
+                                      theme.brightness == Brightness.dark;
+                                  final bool isError =
+                                      _statusMessage!.toLowerCase().contains(
+                                        'error',
+                                      ) ||
+                                      _statusMessage!.toLowerCase().contains(
+                                        'failed',
+                                      ) ||
+                                      _statusMessage!.toLowerCase().contains(
+                                        'exception',
+                                      ) ||
+                                      _statusMessage!.toLowerCase().contains(
+                                        'invalid_grant',
+                                      );
+                                  final Color fg =
+                                      isError
+                                          ? (isDark
+                                              ? const Color(0xFFFFB4AB)
+                                              : const Color(0xFF8C1D18))
+                                          : (isDark
+                                              ? const Color(0xFFFFD68A)
+                                              : const Color(0xFF7A4B00));
+                                  final Color bg =
+                                      isError
+                                          ? (isDark
+                                              ? const Color(0xFF3A1D1B)
+                                              : const Color(0xFFFDECEC))
+                                          : (isDark
+                                              ? const Color(0xFF332914)
+                                              : const Color(0xFFFFF4DC));
+                                  final Color border = fg.withValues(
+                                    alpha: isDark ? 0.35 : 0.28,
+                                  );
+                                  return Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: bg,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: border),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Icon(
+                                          isError
+                                              ? Icons.error_outline_rounded
+                                              : Icons.info_outline_rounded,
+                                          size: 18,
+                                          color: fg,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: SelectableText(
+                                            _statusMessage!,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: fg,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                             ],
                           ],

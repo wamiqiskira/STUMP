@@ -73,7 +73,9 @@ void main() {
         redirectUri: 'http://127.0.0.1:43210/auth/callback',
       );
       expect(pending.isDynamicRegistration, isTrue);
-      expect(pending.extAgentHostId, startsWith('urn:uuid:'));
+      // Matches official @siwc/local DevKit: sendHostId defaults to false.
+      expect(pending.extAgentHostId, isNull);
+      expect(pending.codeVerifier.length, 43);
       expect(
         pending.authorizationUri.toString(),
         startsWith('https://auth.openai.com/api/accounts/authorize?'),
@@ -81,18 +83,30 @@ void main() {
       final Map<String, String> q = pending.authorizationUri.queryParameters;
       expect(q['client_id'], 'dynamic_agent_client');
       expect(q['agent_name_hint'], 'P&O Clinical Studio');
-      expect(q['ext_agent_host_id'], pending.extAgentHostId);
+      expect(q.containsKey('ext_agent_host_id'), isFalse);
       expect(q['resource'], 'https://api.openai.com/v1');
       expect(q['redirect_uri'], 'http://127.0.0.1:43210/auth/callback');
       expect(q['code_challenge_method'], 'S256');
       expect(q['scope'], contains('chatgpt.tokens.use.direct'));
+
+      // Opt-in sendHostId: true includes persistent urn:uuid:...
+      final SiwcPendingAuth withHost = await auth.prepareAuthorization(
+        redirectUri: 'http://127.0.0.1:43210/auth/callback',
+        sendHostId: true,
+      );
+      expect(withHost.extAgentHostId, startsWith('urn:uuid:'));
+      expect(
+        withHost.authorizationUri.queryParameters['ext_agent_host_id'],
+        withHost.extAgentHostId,
+      );
     },
   );
 
   test(
-    'loopback server binds 127.0.0.1, captures callback params, ignores favicon, and closes',
+    'loopback server binds 127.0.0.1, rejects mismatched state without closing, emits replaceState, and closes on valid callback',
     () async {
       final SiwcLoopbackServer server = await SiwcLoopbackServer.start();
+      server.setExpectedState('st-abc');
       expect(
         server.redirectUri,
         matches(RegExp(r'^http://127\.0\.0\.1:\d+/auth/callback$')),
@@ -108,6 +122,22 @@ void main() {
         expect(faviconRes.statusCode, HttpStatus.notFound);
         await faviconRes.drain<void>();
 
+        // Mismatched state returns HTTP 400 and keeps listener open.
+        final HttpClientRequest badStateReq = await client.getUrl(
+          Uri.parse(
+            '${server.redirectUri}?code=evil&state=wrong-state&client_id=oaiapp_bad',
+          ),
+        );
+        final HttpClientResponse badStateRes = await badStateReq.close();
+        expect(badStateRes.statusCode, HttpStatus.badRequest);
+        expect(
+          badStateRes.headers.value(HttpHeaders.cacheControlHeader),
+          'no-store',
+        );
+        expect(badStateRes.headers.value('referrer-policy'), 'no-referrer');
+        await badStateRes.drain<void>();
+        expect(server.isClosed, isFalse);
+
         final HttpClientRequest req = await client.getUrl(
           Uri.parse(
             '${server.redirectUri}?code=code-123&state=st-abc&client_id=oaiapp_dyn999',
@@ -115,8 +145,14 @@ void main() {
         );
         final HttpClientResponse res = await req.close();
         expect(res.statusCode, HttpStatus.ok);
+        expect(res.headers.value(HttpHeaders.cacheControlHeader), 'no-store');
+        expect(res.headers.value('referrer-policy'), 'no-referrer');
         final String html = await utf8.decodeStream(res);
         expect(html, contains('ChatGPT connected'));
+        expect(
+          html,
+          contains('history.replaceState(null, "", "/auth/complete");'),
+        );
 
         final SiwcCallbackResult cb = await cbFuture;
         expect(cb.code, 'code-123');
@@ -168,17 +204,76 @@ void main() {
   );
 
   test(
+    'persists returned client_id before token exchange and surfaces error + error_description',
+    () async {
+      final _MemStorage storage = _MemStorage();
+      String? capturedRawBody;
+      final Dio failDio = Dio();
+      failDio.httpClientAdapter = _MockAdapter((RequestOptions opts) {
+        capturedRawBody = opts.data?.toString();
+        throw DioException(
+          requestOptions: opts,
+          type: DioExceptionType.badResponse,
+          response: Response<Map<String, Object?>>(
+            requestOptions: opts,
+            statusCode: 400,
+            headers: Headers.fromMap(<String, List<String>>{
+              'x-request-id': <String>['req-test-42'],
+            }),
+            data: const <String, Object?>{
+              'error': 'invalid_grant',
+              'error_description': 'Authorization code expired',
+            },
+          ),
+        );
+      });
+      final SiwcAuthService auth = SiwcAuthService(
+        storage: storage,
+        dio: failDio,
+      );
+      final SiwcPendingAuth pending = await auth.prepareAuthorization(
+        redirectUri: 'http://127.0.0.1:43219/auth/callback',
+      );
+      await expectLater(
+        () => auth.completeAuthorization(
+          pending: pending,
+          code: 'one-shot-code',
+          returnedState: pending.state,
+          returnedClientId: 'oaiapp_persisted123',
+        ),
+        throwsA(
+          predicate<Object>(
+            (Object e) =>
+                e is AuthException &&
+                e.message.contains('invalid_grant') &&
+                e.message.contains('Authorization code expired') &&
+                e.message.contains('req-test-42') &&
+                e.message.contains('Reset registration'),
+          ),
+        ),
+      );
+      expect(
+        capturedRawBody,
+        startsWith(
+          'grant_type=authorization_code&client_id=oaiapp_persisted123',
+        ),
+      );
+      // Saved even though the token exchange failed.
+      expect(await auth.readSavedClientId(), 'oaiapp_persisted123');
+    },
+  );
+
+  test(
     'exchanges issued client_id, reuses it without agent_name_hint, refreshes, and calls streaming /v1/responses',
     () async {
       final _MemStorage storage = _MemStorage();
-      final List<Map<String, Object?>> tokenBodies = <Map<String, Object?>>[];
+      final List<Map<String, String>> tokenBodies = <Map<String, String>>[];
       late SiwcPendingAuth pendingRef;
 
       final Dio authDio = Dio();
       authDio.httpClientAdapter = _MockAdapter((RequestOptions opts) {
-        final Map<String, Object?> payload = Map<String, Object?>.from(
-          opts.data as Map<String, Object?>,
-        );
+        final String encoded = opts.data as String;
+        final Map<String, String> payload = Uri.splitQueryString(encoded);
         tokenBodies.add(payload);
         final bool isRefresh = payload['grant_type'] == 'refresh_token';
         return ResponseBody.fromString(
@@ -208,8 +303,9 @@ void main() {
       );
       pendingRef = await auth.prepareAuthorization(
         redirectUri: 'http://127.0.0.1:43212/auth/callback',
+        sendHostId: true,
       );
-      final String firstHostId = pendingRef.extAgentHostId;
+      final String? firstHostId = pendingRef.extAgentHostId;
 
       final SiwcSession session = await auth.completeAuthorization(
         pending: pendingRef,
@@ -226,6 +322,7 @@ void main() {
       // Returning sign-in reuses issued client_id, keeps host ID, omits agent_name_hint.
       final SiwcPendingAuth returning = await auth.prepareAuthorization(
         redirectUri: 'http://127.0.0.1:54321/auth/callback',
+        sendHostId: true,
       );
       expect(returning.isDynamicRegistration, isFalse);
       expect(returning.clientId, 'oaiapp_dyn999');
@@ -247,17 +344,18 @@ void main() {
       int responseCalls = 0;
       String? lastAuthHeader;
       Map<String, Object?>? lastRequestBody;
-      final String jsonDraft = jsonEncode(<String, Object?>{
-        'chief_complaint': 'Medial socket pressure',
-        'unanswered_questions': <String>['Exact wear hours/day'],
-        'contradictions': <String>[],
-      });
+      final String jsonDraft =
+          '```json\n${jsonEncode(<String, Object?>{
+            'chief_complaint': 'Medial socket pressure',
+            'unanswered_questions': <String>['Exact wear hours/day'],
+            'contradictions': <String>[],
+          })}\n```';
       final String sseBody = [
         'event: response.output_text.delta',
-        'data: ${jsonEncode(<String, Object?>{'type': 'response.output_text.delta', 'delta': jsonDraft.substring(0, 20)})}',
+        'data: ${jsonEncode(<String, Object?>{'type': 'response.output_text.delta', 'delta': jsonDraft.substring(0, 24)})}',
         '',
         'event: response.output_text.delta',
-        'data: ${jsonEncode(<String, Object?>{'type': 'response.output_text.delta', 'delta': jsonDraft.substring(20)})}',
+        'data: ${jsonEncode(<String, Object?>{'type': 'response.output_text.delta', 'delta': jsonDraft.substring(24)})}',
         '',
         'event: response.completed',
         'data: ${jsonEncode(<String, Object?>{'type': 'response.completed', 'response': <String, Object?>{}})}',
@@ -319,6 +417,8 @@ void main() {
       expect(lastRequestBody?['model'], 'gpt-5-clinical-test');
       expect(lastRequestBody?['store'], isFalse);
       expect(lastRequestBody?['stream'], isTrue);
+      // Matches official @siwc/local DevKit: omit text.format json_object hint.
+      expect(lastRequestBody?.containsKey('text'), isFalse);
       expect(result.providerMode, 'chatgpt_siwc');
       expect(result.creditsCharged, 0);
       expect(result.draft.chiefComplaint, 'Medial socket pressure');
@@ -343,6 +443,7 @@ void main() {
       expect(await auth.getOrCreateHostId(), firstHostId);
       final SiwcPendingAuth reRegistered = await auth.prepareAuthorization(
         redirectUri: 'http://127.0.0.1:43213/auth/callback',
+        sendHostId: true,
       );
       expect(reRegistered.isDynamicRegistration, isTrue);
       expect(reRegistered.extAgentHostId, firstHostId);

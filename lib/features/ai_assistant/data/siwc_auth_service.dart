@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -44,7 +45,7 @@ class SiwcPendingAuth {
   const SiwcPendingAuth({
     required this.clientId,
     required this.redirectUri,
-    required this.extAgentHostId,
+    this.extAgentHostId,
     required this.isDynamicRegistration,
     required this.state,
     required this.nonce,
@@ -55,7 +56,7 @@ class SiwcPendingAuth {
 
   final String clientId;
   final String redirectUri;
-  final String extAgentHostId;
+  final String? extAgentHostId;
   final bool isDynamicRegistration;
   final String state;
   final String nonce;
@@ -138,6 +139,7 @@ class SiwcSession {
 class SiwcAuthService {
   SiwcAuthService({required SecureStorageService storage, Dio? dio})
     : _storage = storage,
+      _useDnsPrewarm = dio == null,
       _dio =
           dio ??
           ResilientHttpClient.createDio(
@@ -151,10 +153,11 @@ class SiwcAuthService {
   static const Uuid _uuid = Uuid();
 
   final SecureStorageService _storage;
+  final bool _useDnsPrewarm;
   final Dio _dio;
 
-  /// Generates a high-entropy RFC 7636 PKCE verifier.
-  static String generateVerifier({int byteLength = 64}) {
+  /// Generates a high-entropy RFC 7636 PKCE verifier (32 random bytes -> 43 chars base64url).
+  static String generateVerifier({int byteLength = 32}) {
     final Random rng = Random.secure();
     final List<int> bytes = List<int>.generate(
       byteLength,
@@ -169,10 +172,10 @@ class SiwcAuthService {
     return base64UrlEncode(digest.bytes).replaceAll('=', '');
   }
 
-  static String _randomToken() => generateVerifier(byteLength: 24);
+  static String _randomToken() => generateVerifier(byteLength: 32);
 
   /// Returns a stable installation-level `ext_agent_host_id` (`urn:uuid:...`),
-  /// creating and persisting it before the first sign-in.
+  /// creating and persisting it before first use when `sendHostId` is enabled.
   Future<String> getOrCreateHostId() async {
     final String? existing = await _storage.read(key: _hostIdStorageKey);
     if (existing != null && existing.trim().isNotEmpty) {
@@ -185,12 +188,16 @@ class SiwcAuthService {
 
   /// Prepares an authorization request using either an explicit/saved issued
   /// `client_id` or `dynamic_agent_client` for first-time open-source signup.
+  ///
+  /// Matches OpenAI's official `@siwc/local` DevKit where `sendHostId` defaults
+  /// to `false`.
   Future<SiwcPendingAuth> prepareAuthorization({
     required String redirectUri,
     String? explicitClientId,
     List<String> scopes = SiwcEndpoints.defaultScopes,
+    bool sendHostId = false,
   }) async {
-    final String hostId = await getOrCreateHostId();
+    final String? hostId = sendHostId ? await getOrCreateHostId() : null;
     final String? savedClientId = await readSavedClientId();
     final String trimmedExplicit = (explicitClientId ?? '').trim();
     final String resolvedClientId =
@@ -203,6 +210,7 @@ class SiwcAuthService {
       clientId: resolvedClientId,
       redirectUri: redirectUri,
       extAgentHostId: hostId,
+      sendHostId: sendHostId,
       scopes: scopes,
     );
   }
@@ -212,10 +220,12 @@ class SiwcAuthService {
   /// When [clientId] is blank or `dynamic_agent_client`, includes
   /// `agent_name_hint` for initial open-source dynamic registration. Returning
   /// sign-ins with an issued `oaiapp_...` client ID omit `agent_name_hint`.
+  /// Only includes `ext_agent_host_id` when [sendHostId] is `true`.
   SiwcPendingAuth beginAuthorization({
     String clientId = SiwcEndpoints.dynamicClientId,
     required String redirectUri,
-    required String extAgentHostId,
+    String? extAgentHostId,
+    bool sendHostId = false,
     List<String> scopes = SiwcEndpoints.defaultScopes,
   }) {
     final String trimmedClient =
@@ -223,13 +233,13 @@ class SiwcAuthService {
             ? SiwcEndpoints.dynamicClientId
             : clientId.trim();
     final String trimmedRedirect = redirectUri.trim();
-    final String trimmedHostId = extAgentHostId.trim();
+    final String trimmedHostId = (extAgentHostId ?? '').trim();
     if (trimmedRedirect.isEmpty) {
       throw const AuthException(
         'Missing redirect URI for Sign in with ChatGPT authorization.',
       );
     }
-    if (trimmedHostId.isEmpty) {
+    if (sendHostId && trimmedHostId.isEmpty) {
       throw const AuthException(
         'Missing ext_agent_host_id for Sign in with ChatGPT authorization.',
       );
@@ -247,7 +257,8 @@ class SiwcAuthService {
       'redirect_uri': trimmedRedirect,
       'scope': scopes.join(' '),
       'resource': SiwcEndpoints.resourceIndicator,
-      'ext_agent_host_id': trimmedHostId,
+      if (sendHostId && trimmedHostId.isNotEmpty)
+        'ext_agent_host_id': trimmedHostId,
       'state': state,
       'nonce': nonce,
       'code_challenge': challenge,
@@ -262,7 +273,7 @@ class SiwcAuthService {
     return SiwcPendingAuth(
       clientId: trimmedClient,
       redirectUri: trimmedRedirect,
-      extAgentHostId: trimmedHostId,
+      extAgentHostId: sendHostId ? trimmedHostId : null,
       isDynamicRegistration: isDynamic,
       state: state,
       nonce: nonce,
@@ -331,23 +342,34 @@ class SiwcAuthService {
       );
     }
 
+    // Persist the issued client_id BEFORE exchanging the single-use code so
+    // retries do not create duplicate dynamic app registrations (matching @siwc/local).
+    await saveClientId(effectiveClientId);
+
+    // Pre-warm DNS before firing the single-use authorization_code POST.
+    if (_useDnsPrewarm) {
+      await _prewarmAuthHost();
+    }
+
+    final Map<String, String> formData = <String, String>{
+      'grant_type': 'authorization_code',
+      'client_id': effectiveClientId,
+      'code': code.trim(),
+      'redirect_uri': pending.redirectUri,
+      'code_verifier': pending.codeVerifier,
+      'resource': SiwcEndpoints.resourceIndicator,
+    };
+    final String encodedBody = Uri(queryParameters: formData).query;
+
     try {
-      final Response<Map<String, Object?>> res =
-          await ResilientHttpClient.runWithConnectionRetry(
-            () => _dio.post<Map<String, Object?>>(
-              SiwcEndpoints.tokenEndpoint,
-              data: <String, String>{
-                'grant_type': 'authorization_code',
-                'client_id': effectiveClientId,
-                'code': code.trim(),
-                'redirect_uri': pending.redirectUri,
-                'code_verifier': pending.codeVerifier,
-                'resource': SiwcEndpoints.resourceIndicator,
-              },
-              options: Options(
-                contentType: Headers.formUrlEncodedContentType,
-                headers: const <String, String>{'Accept': 'application/json'},
-              ),
+      // Never retry a single-use authorization_code POST — resubmission causes invalid_grant.
+      final Response<Map<String, Object?>> res = await _dio
+          .post<Map<String, Object?>>(
+            SiwcEndpoints.tokenEndpoint,
+            data: encodedBody,
+            options: Options(
+              contentType: Headers.formUrlEncodedContentType,
+              headers: const <String, String>{'Accept': 'application/json'},
             ),
           );
       final SiwcSession session = _parseTokenResponse(
@@ -357,10 +379,26 @@ class SiwcAuthService {
         requestedScopes: SiwcEndpoints.defaultScopes,
       );
       await _persist(session);
-      await saveClientId(effectiveClientId);
       return session;
     } on DioException catch (e) {
       throw AuthException('ChatGPT sign-in failed: ${_extractError(e)}');
+    }
+  }
+
+  Future<void> _prewarmAuthHost() async {
+    const String host = 'auth.openai.com';
+    try {
+      final List<InternetAddress> addresses = await InternetAddress.lookup(
+        host,
+      ).timeout(const Duration(seconds: 3));
+      if (addresses.isNotEmpty) return;
+    } catch (_) {
+      // Fall through to DoH warm-up.
+    }
+    try {
+      await DohResolver.resolve(host);
+    } catch (_) {
+      // Best-effort only; never block sign-in if warm-up fails.
     }
   }
 
@@ -413,16 +451,18 @@ class SiwcAuthService {
       return null;
     }
     try {
+      final Map<String, String> formData = <String, String>{
+        'grant_type': 'refresh_token',
+        'client_id': current.clientId,
+        'refresh_token': current.refreshToken!,
+        'resource': SiwcEndpoints.resourceIndicator,
+      };
+      final String encodedBody = Uri(queryParameters: formData).query;
       final Response<Map<String, Object?>> res =
           await ResilientHttpClient.runWithConnectionRetry(
             () => _dio.post<Map<String, Object?>>(
               SiwcEndpoints.tokenEndpoint,
-              data: <String, String>{
-                'grant_type': 'refresh_token',
-                'client_id': current.clientId,
-                'refresh_token': current.refreshToken!,
-                'resource': SiwcEndpoints.resourceIndicator,
-              },
+              data: encodedBody,
               options: Options(
                 contentType: Headers.formUrlEncodedContentType,
                 headers: const <String, String>{'Accept': 'application/json'},
@@ -516,12 +556,49 @@ class SiwcAuthService {
   }
 
   String _extractError(DioException e) {
-    final Object? body = e.response?.data;
-    if (body is Map<String, Object?>) {
-      final Object? msg =
-          body['error_description'] ?? body['error'] ?? body['message'];
-      if (msg != null) return msg.toString();
+    final String? requestId = e.response?.headers.value('x-request-id');
+    final Object? raw = e.response?.data;
+    Map<String, Object?>? body;
+    if (raw is Map<String, Object?>) {
+      body = raw;
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final Object? decoded = jsonDecode(raw);
+        if (decoded is Map<String, Object?>) body = decoded;
+      } catch (_) {
+        // leave body null
+      }
     }
-    return e.message ?? 'Network error';
+
+    if (body != null) {
+      final String errorCode = (body['error'] as String?)?.trim() ?? '';
+      final String errorDesc =
+          ((body['error_description'] ?? body['message']) as String?)?.trim() ??
+          '';
+      final StringBuffer buf = StringBuffer();
+      if (errorCode.isNotEmpty && errorDesc.isNotEmpty) {
+        buf.write('$errorCode: $errorDesc');
+      } else if (errorCode.isNotEmpty) {
+        buf.write(errorCode);
+      } else if (errorDesc.isNotEmpty) {
+        buf.write(errorDesc);
+      }
+      if (errorCode == 'invalid_grant') {
+        buf.write(
+          ' (The one-time sign-in code expired, was already used, or the saved '
+          'app registration is stale. Tap "Reset registration" and try again.)',
+        );
+      }
+      if (buf.isNotEmpty) {
+        if (requestId != null && requestId.trim().isNotEmpty) {
+          buf.write(' [request-id: ${requestId.trim()}]');
+        }
+        return buf.toString();
+      }
+    }
+    final String fallback = e.message ?? 'Network error';
+    return (requestId != null && requestId.trim().isNotEmpty)
+        ? '$fallback [request-id: ${requestId.trim()}]'
+        : fallback;
   }
 }

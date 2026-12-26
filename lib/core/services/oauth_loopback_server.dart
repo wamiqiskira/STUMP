@@ -52,7 +52,15 @@ class OAuthLoopbackServer {
   final Completer<OAuthCallbackResult> _completer =
       Completer<OAuthCallbackResult>();
   StreamSubscription<HttpRequest>? _subscription;
+  String? _expectedState;
   bool _closed = false;
+
+  /// Restricts completion of the listener to callbacks carrying this exact
+  /// OAuth `state` parameter. Mismatched requests receive HTTP 400 and do NOT
+  /// consume the single-use listener.
+  void setExpectedState(String state) {
+    _expectedState = state;
+  }
 
   int get port => _server.port;
 
@@ -67,7 +75,7 @@ class OAuthLoopbackServer {
     String pageTitle = 'P&O Clinical Studio — Sign in',
     String successHeading = 'Sign-in complete',
     String successDetail =
-        'You can close this tab and return to P&O Clinical Studio.',
+        'Tap the close (X) button at the top-left to return to P&O Clinical Studio and finish connecting.',
     String brandLabel = 'P&O Clinical Studio • Local Loopback OAuth',
   }) async {
     final String normalizedPath =
@@ -100,6 +108,20 @@ class OAuthLoopbackServer {
       }
 
       final Map<String, String> q = request.uri.queryParameters;
+      final String? expectedState = _expectedState;
+      if (expectedState != null &&
+          expectedState.isNotEmpty &&
+          q['state'] != expectedState) {
+        request.response
+          ..statusCode = HttpStatus.badRequest
+          ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
+          ..headers.set('Referrer-Policy', 'no-referrer')
+          ..headers.contentType = ContentType.text
+          ..write('Invalid sign-in state');
+        await request.response.close();
+        return;
+      }
+
       final OAuthCallbackResult result = OAuthCallbackResult(
         code: q['code'],
         state: q['state'],
@@ -111,6 +133,8 @@ class OAuthLoopbackServer {
       final bool isError = result.hasError || !result.hasCode;
       request.response
         ..statusCode = HttpStatus.ok
+        ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
+        ..headers.set('Referrer-Policy', 'no-referrer')
         ..headers.contentType = ContentType.html
         ..write(_buildHtmlPage(isError: isError, result: result));
       await request.response.close();
@@ -236,6 +260,7 @@ class OAuthLoopbackServer {
     <p>$detail</p>
     <div class="brand">${_escapeHtml(_brandLabel)}</div>
   </div>
+  <script>try{history.replaceState(null, "", "/auth/complete");}catch(_){}</script>
 </body>
 </html>
 ''';

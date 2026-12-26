@@ -45,11 +45,15 @@ class SiwcLoopbackServer {
       pageTitle: 'P&O Clinical Studio — Sign in with ChatGPT',
       successHeading: 'ChatGPT connected',
       successDetail:
-          'You can close this tab and return to P&O Clinical Studio.',
+          'Tap the close (X) button at the top-left to return to P&O Clinical Studio and finish connecting.',
       brandLabel: 'P&O Clinical Studio • Local Loopback OAuth',
     );
     return SiwcLoopbackServer._(inner);
   }
+
+  /// Sets the expected OAuth `state` parameter so mismatched requests receive
+  /// HTTP 400 without consuming the listener.
+  void setExpectedState(String state) => _inner.setExpectedState(state);
 
   /// Waits for the browser redirect callback or closes on timeout.
   Future<SiwcCallbackResult> waitForCallback({

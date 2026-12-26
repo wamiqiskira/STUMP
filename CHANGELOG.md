@@ -2,6 +2,17 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.4.0-beta.3] — 2026-12-26
+
+### Fixed (Sign in with ChatGPT `invalid_grant` — Aligned with Official `@siwc/local` DevKit)
+- **Single-Use Authorization Code Exchange (`siwc_auth_service.dart`):** Removed `runWithConnectionRetry` from `grant_type=authorization_code` POST so a single-use authorization code is never resubmitted on transient errors (refresh-token rotation retains retries). Pre-warms DNS for `auth.openai.com` before exchanging the code.
+- **Loopback State Validation & Replay Protection (`oauth_loopback_server.dart`, `siwc_loopback_server.dart`):** Added `setExpectedState(...)` so mismatched/missing `state` receives HTTP `400` (`Invalid sign-in state`) without consuming the listener; added `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and `history.replaceState(null, "", "/auth/complete")` so Chrome Custom Tabs cannot reload/resubmit a used `?code=...` URL; updated confirmation copy to guide tapping the close (`X`) button.
+- **Exact DevKit OAuth Parameters (`siwc_auth_service.dart`):** Changed PKCE verifier and tokens to 32 random bytes (43-char base64url), defaulted `sendHostId: false` (omitting `ext_agent_host_id` unless opted in), persisted issued `client_id` (`oaiapp_...`) **before** exchanging the code (preventing duplicate dynamic registrations), and explicitly encoded form bodies via `Uri(queryParameters: formData).query`.
+- **Actionable Error Messages & Reset Button (`siwc_auth_service.dart`, `ai_interview_screen.dart`):** `_extractError` now reports `error`, `error_description`, `x-request-id`, and `invalid_grant` guidance; added a **`Reset registration`** button beside **`Continue with ChatGPT`** when disconnected and styled `_statusMessage` in a high-contrast dark/light banner.
+- **Responses API Compatibility (`siwc_ai_gateway_service.dart`):** Omitted `text: { format: { type: 'json_object' } }` on `POST /v1/responses` to match official `@siwc/local` `responses.ts`, and added `stripMarkdownCodeFence(...)` before JSON parsing.
+- **Native Android Google Sign-In Retained:** Built with `--dart-define=GOOGLE_WEB_CLIENT_ID` (never committed to Git).
+- **Verification:** `SECRET_HITS=0`, `OTTOBOCK_LIB_TEST_HITS=0`, `flutter analyze` zero issues, **`88 passed, 0 failed`**, Signed Cloud APK **`72.35 MB`** (`75,865,333` bytes, SHA-256 `d837febc53f62f19da889020ebe2d41f3c40f568dbb2d472754fe2a52b1ef673`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.4.0-beta.2] — 2026-12-26
 
 ### Fixed (Native Android Google Sign-In Account Picker & Error Surfacing)

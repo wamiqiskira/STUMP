@@ -178,9 +178,6 @@ STRICT CLINICAL SAFETY RULES:
                 }),
               },
             ],
-            'text': <String, Object?>{
-              'format': <String, String>{'type': 'json_object'},
-            },
           },
         ),
       );
@@ -256,13 +253,12 @@ STRICT CLINICAL SAFETY RULES:
                 }),
               },
             ],
-            'text': <String, Object?>{
-              'format': <String, String>{'type': 'json_object'},
-            },
           },
         ),
       );
-      final String rawText = parseResponsesPayload(res.data ?? '');
+      final String rawText = stripMarkdownCodeFence(
+        parseResponsesPayload(res.data ?? ''),
+      );
       return AiExtractionResult(
         draft: AiExtractionDraft.fromRawJson(rawText),
         creditsCharged: 0, // Billed to clinician's own ChatGPT plan via SIWC.
@@ -372,9 +368,24 @@ STRICT CLINICAL SAFETY RULES:
     return '{}';
   }
 
+  /// Strips optional markdown ```json ... ``` fences returned by models when
+  /// JSON output format hints are omitted.
+  static String stripMarkdownCodeFence(String raw) {
+    String text = raw.trim();
+    if (!text.startsWith('```')) return text;
+    final int firstNewline = text.indexOf('\n');
+    if (firstNewline == -1) return text;
+    text = text.substring(firstNewline + 1);
+    final int closingFence = text.lastIndexOf('```');
+    if (closingFence != -1) {
+      text = text.substring(0, closingFence);
+    }
+    return text.trim();
+  }
+
   static Map<String, Object?> _safeDecodeStatic(String raw) {
     try {
-      final Object? d = jsonDecode(raw);
+      final Object? d = jsonDecode(stripMarkdownCodeFence(raw));
       if (d is Map<String, Object?>) return d;
     } catch (_) {
       // ignore malformed JSON
