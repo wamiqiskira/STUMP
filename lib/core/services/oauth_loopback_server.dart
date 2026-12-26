@@ -7,15 +7,21 @@ class OAuthCallbackResult {
     this.code,
     this.state,
     this.clientId,
+    this.scope,
     this.error,
     this.errorDescription,
+    this.queryKeys = const <String>[],
+    this.receivedAt,
   });
 
   final String? code;
   final String? state;
   final String? clientId;
+  final String? scope;
   final String? error;
   final String? errorDescription;
+  final List<String> queryKeys;
+  final DateTime? receivedAt;
 
   bool get hasError => error != null && error!.trim().isNotEmpty;
   bool get hasCode => code != null && code!.trim().isNotEmpty;
@@ -126,8 +132,11 @@ class OAuthLoopbackServer {
         code: q['code'],
         state: q['state'],
         clientId: q['client_id'],
+        scope: q['scope'],
         error: q['error'],
         errorDescription: q['error_description'],
+        queryKeys: q.keys.toList(growable: false),
+        receivedAt: DateTime.now().toUtc(),
       );
 
       final bool isError = result.hasError || !result.hasCode;

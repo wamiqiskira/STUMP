@@ -6,15 +6,21 @@ class SiwcCallbackResult {
     this.code,
     this.state,
     this.clientId,
+    this.scope,
     this.error,
     this.errorDescription,
+    this.queryKeys = const <String>[],
+    this.receivedAt,
   });
 
   final String? code;
   final String? state;
   final String? clientId;
+  final String? scope;
   final String? error;
   final String? errorDescription;
+  final List<String> queryKeys;
+  final DateTime? receivedAt;
 
   bool get hasError => error != null && error!.trim().isNotEmpty;
   bool get hasCode => code != null && code!.trim().isNotEmpty;
@@ -66,8 +72,11 @@ class SiwcLoopbackServer {
       code: res.code,
       state: res.state,
       clientId: res.clientId,
+      scope: res.scope,
       error: res.error,
       errorDescription: res.errorDescription,
+      queryKeys: res.queryKeys,
+      receivedAt: res.receivedAt,
     );
   }
 

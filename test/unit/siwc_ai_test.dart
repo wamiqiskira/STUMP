@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:po_clinical_studio/core/errors/app_exception.dart';
+import 'package:po_clinical_studio/core/services/resilient_http_client.dart';
 import 'package:po_clinical_studio/core/services/secure_storage_service.dart';
 import 'package:po_clinical_studio/features/ai_assistant/data/ai_gateway_service.dart';
 import 'package:po_clinical_studio/features/ai_assistant/data/siwc_ai_gateway_service.dart';
@@ -459,6 +460,170 @@ void main() {
       expect(offlineFallback.isPendingCloudProcessing, isTrue);
       expect(offlineFallback.providerMode, 'offline_pending');
       expect(offlineFallback.draft.chiefComplaint, isEmpty);
+    },
+  );
+
+  test(
+    'real HttpServer + ResilientHttpClient verifies wire bytes and zero-secret diagnostics on invalid_grant',
+    () async {
+      final HttpServer server = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      String? capturedMethod;
+      String? capturedContentType;
+      String? capturedAccept;
+      Map<String, String> capturedForm = <String, String>{};
+      int requestCount = 0;
+
+      server.listen((HttpRequest req) async {
+        requestCount++;
+        capturedMethod = req.method;
+        capturedContentType = req.headers.value(HttpHeaders.contentTypeHeader);
+        capturedAccept = req.headers.value(HttpHeaders.acceptHeader);
+        final String rawBody = await utf8.decodeStream(req);
+        capturedForm = Uri.splitQueryString(rawBody);
+        req.response
+          ..statusCode = HttpStatus.badRequest
+          ..headers.contentType = ContentType.json
+          ..headers.set('x-request-id', 'req-wire-99')
+          ..write(jsonEncode(<String, Object?>{'error': 'invalid_grant'}));
+        await req.response.close();
+      });
+
+      try {
+        final SiwcAuthService auth = SiwcAuthService(
+          storage: _MemStorage(),
+          dio: ResilientHttpClient.createDio(),
+        );
+        final SiwcPendingAuth pending = await auth.prepareAuthorization(
+          redirectUri: 'http://127.0.0.1:43222/auth/callback',
+        );
+        const String secretCode = 'SENSITIVE_ONE_TIME_CODE_987654';
+        int fgWaitCalls = 0;
+
+        Object? thrown;
+        try {
+          await auth.completeAuthorization(
+            pending: pending,
+            code: secretCode,
+            returnedState: pending.state,
+            returnedClientId: 'oaiapp_wiretest123',
+            callbackReceivedAt: DateTime.now().toUtc().subtract(
+              const Duration(milliseconds: 12),
+            ),
+            callbackQueryKeys: const <String>[
+              'code',
+              'scope',
+              'state',
+              'client_id',
+            ],
+            callbackScope: 'openid profile email chatgpt.tokens.use.direct',
+            tokenEndpointOverride:
+                'http://127.0.0.1:${server.port}/oauth/token',
+            waitForForegroundOnPreConnectError: () async {
+              fgWaitCalls++;
+            },
+          );
+        } catch (e) {
+          thrown = e;
+        }
+
+        // Exact wire assertions against real TCP socket + ResilientHttpClient.
+        expect(requestCount, 1);
+        expect(fgWaitCalls, 0);
+        expect(capturedMethod, 'POST');
+        expect(
+          capturedContentType?.toLowerCase(),
+          startsWith('application/x-www-form-urlencoded'),
+        );
+        expect(capturedAccept, 'application/json');
+        expect(capturedForm['grant_type'], 'authorization_code');
+        expect(capturedForm['client_id'], 'oaiapp_wiretest123');
+        expect(capturedForm['code'], secretCode);
+        expect(
+          capturedForm['redirect_uri'],
+          'http://127.0.0.1:43222/auth/callback',
+        );
+        expect(capturedForm['code_verifier'], pending.codeVerifier);
+        expect(capturedForm['resource'], 'https://api.openai.com/v1');
+
+        // Zero-secret diagnostic checks.
+        expect(thrown, isA<AuthException>());
+        final String msg = (thrown! as AuthException).message;
+        expect(msg, contains('invalid_grant'));
+        expect(msg, contains('[http: 400]'));
+        expect(msg, contains('[request-id: req-wire-99]'));
+        expect(msg, contains('mode=dynamic'));
+        expect(msg, contains('cb_client=oaiapp_wir...len=18'));
+        expect(msg, contains('cb_keys=[code,scope,state,client_id]'));
+        expect(msg, contains('code_len=${secretCode.length}'));
+        expect(msg, contains('delay_ms='));
+        expect(msg, contains('fg_retry=false'));
+        expect(msg, contains('port=43222'));
+        expect(msg.contains(secretCode), isFalse);
+        expect(msg.contains(pending.codeVerifier), isFalse);
+        expect(msg.contains(pending.state), isFalse);
+      } finally {
+        await server.close(force: true);
+      }
+    },
+  );
+
+  test(
+    'retries exactly once after waiting for foreground on pre-connect socket error only',
+    () async {
+      final _MemStorage storage = _MemStorage();
+      int attempts = 0;
+      int fgWaitCalls = 0;
+      late SiwcPendingAuth pending;
+
+      final Dio dio = Dio();
+      dio.httpClientAdapter = _MockAdapter((RequestOptions opts) {
+        attempts++;
+        if (attempts == 1) {
+          throw DioException.connectionError(
+            requestOptions: opts,
+            reason: 'Failed host lookup (backgrounded)',
+            error: const SocketException('Failed host lookup'),
+          );
+        }
+        return ResponseBody.fromString(
+          jsonEncode(<String, Object?>{
+            'access_token': 'fg-access-token',
+            'refresh_token': 'fg-refresh-token',
+            'id_token': _fakeJwt(<String, Object?>{
+              'sub': 'chatgpt-fg-1',
+              'email': 'fg@chatgpt.example',
+              'nonce': pending.nonce,
+            }),
+            'expires_in': 3600,
+            'scope':
+                'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',
+          }),
+          200,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>['application/json'],
+          },
+        );
+      });
+
+      final SiwcAuthService auth = SiwcAuthService(storage: storage, dio: dio);
+      pending = await auth.prepareAuthorization(
+        redirectUri: 'http://127.0.0.1:43223/auth/callback',
+      );
+      final SiwcSession session = await auth.completeAuthorization(
+        pending: pending,
+        code: 'code-fg-ok',
+        returnedState: pending.state,
+        returnedClientId: 'oaiapp_fg1234',
+        waitForForegroundOnPreConnectError: () async {
+          fgWaitCalls++;
+        },
+      );
+      expect(attempts, 2);
+      expect(fgWaitCalls, 1);
+      expect(session.accessToken, 'fg-access-token');
     },
   );
 }

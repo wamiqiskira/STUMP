@@ -2,6 +2,15 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.4.0-beta.4] — 2026-12-26
+
+### Fixed & Improved (Immediate `0ms` ChatGPT SIWC Code Exchange & Zero-Secret Diagnostics)
+- **Eliminated Chrome Custom Tabs Foreground-Wait Delay (`siwc_auth_service.dart`, `ai_interview_screen.dart`):** Single-use `authorization_code` POST now fires **immediately (`0ms`)** when the loopback callback arrives instead of waiting for Android `AppLifecycleState.resumed` (preventing single-use codes from expiring while the user looks at the confirmation tab). Falls back to `waitForForegroundOnPreConnectError` with **exactly one** retry ONLY when a pre-connect socket/DNS failure occurs (`response == null`); never retries HTTP responses, `receiveTimeout`, or `sendTimeout`.
+- **Duplicate-Tap Guard (`ai_interview_screen.dart`):** Added `_isConnectingChatGpt` guard to disable **`Continue with ChatGPT`** and **`Reset registration`** while an OAuth flow is active. Best-effort `closeInAppWebView()` cleanup runs after token exchange succeeds.
+- **Safe Callback Metadata & Zero-Secret Diagnostics (`oauth_loopback_server.dart`, `siwc_loopback_server.dart`, `siwc_auth_service.dart`):** Captured `scope`, `queryKeys`, and `receivedAt` on loopback callbacks and appended non-secret `Diag:` metadata (`mode`, `cb_client` prefix/len, `cb_keys`, `cb_scope`, `code_len`, `delay_ms`, `fg_retry`, `port`) plus `http` status, `error_reason`, and `x-request-id` to failures. Raw `code`, `code_verifier`, `state`, `nonce`, and tokens are NEVER logged or displayed.
+- **Real-Socket Wire Verification (`test/unit/siwc_ai_test.dart`):** Added a real `HttpServer` + `ResilientHttpClient.createDio()` test verifying exact `POST`, `application/x-www-form-urlencoded`, `Accept: application/json`, exact form fields, and zero-secret diagnostic formatting on `400 invalid_grant`, plus a pre-connect foreground-retry test.
+- **Verification:** `SECRET_HITS=0`, `OTTOBOCK_LIB_TEST_HITS=0`, `flutter analyze` zero issues, **`90 passed, 0 failed`**, Signed Cloud APK **`72.35 MB`** (`75,865,333` bytes, SHA-256 `1d95860519678f57a5579d9fb608ef6e1a38ab620325fdd6f00ccd0ac8591f09`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.4.0-beta.3] — 2026-12-26
 
 ### Fixed (Sign in with ChatGPT `invalid_grant` — Aligned with Official `@siwc/local` DevKit)

@@ -3,7 +3,7 @@
 Open-source, offline-first clinical workstation for **Prosthetics & Orthotics (P&O)** professionals, students, clinical educators, and rehabilitation centres.
 
 > [!NOTE]
-> **Current Status:** `v1.4.0-beta.3` — **OpenAI `@siwc/local` DevKit alignment (fixes ChatGPT `invalid_grant`!), Native Android Google Sign-In (`grant_type=id_token`, branded `P&O Clinical Studio`, zero `*.supabase.co` browser URL), resilient DoH + foreground-resumed OAuth, natural osteological bones & 3D Anatomy Studio (8 models × 3 display modes), vendor-neutral naming, production-signed, Supabase cloud-connected.** See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
+> **Current Status:** `v1.4.0-beta.4` — **Immediate `0ms` ChatGPT SIWC code exchange + safe zero-secret diagnostics, OpenAI `@siwc/local` DevKit alignment, Native Android Google Sign-In (`grant_type=id_token`, branded `P&O Clinical Studio`, zero `*.supabase.co` browser URL), resilient DoH + foreground-resumed OAuth, natural osteological bones & 3D Anatomy Studio (8 models × 3 display modes), vendor-neutral naming, production-signed, Supabase cloud-connected.** See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) and [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 ## What P&O Clinical Studio Is
 

@@ -319,11 +319,22 @@ class SiwcAuthService {
   ///
   /// For dynamic registration, [returnedClientId] MUST supply the issued
   /// `oaiapp_...` client ID returned by OpenAI in the callback.
+  ///
+  /// Fires the single-use `authorization_code` POST **immediately** (0ms delay
+  /// after callback receipt). Only falls back to [waitForForegroundOnPreConnectError]
+  /// if a **pre-connect** network error occurs (`response == null`, socket/DNS
+  /// failure where the server never received the code). Never retries HTTP
+  /// responses, `receiveTimeout`, or `sendTimeout`.
   Future<SiwcSession> completeAuthorization({
     required SiwcPendingAuth pending,
     required String code,
     required String returnedState,
     String? returnedClientId,
+    Future<void> Function()? waitForForegroundOnPreConnectError,
+    DateTime? callbackReceivedAt,
+    List<String> callbackQueryKeys = const <String>[],
+    String? callbackScope,
+    String? tokenEndpointOverride,
   }) async {
     if (returnedState != pending.state) {
       throw const AuthException(
@@ -346,32 +357,78 @@ class SiwcAuthService {
     // retries do not create duplicate dynamic app registrations (matching @siwc/local).
     await saveClientId(effectiveClientId);
 
-    // Pre-warm DNS before firing the single-use authorization_code POST.
-    if (_useDnsPrewarm) {
-      await _prewarmAuthHost();
-    }
-
+    final String trimmedCode = code.trim();
+    final String endpoint =
+        tokenEndpointOverride ?? SiwcEndpoints.tokenEndpoint;
     final Map<String, String> formData = <String, String>{
       'grant_type': 'authorization_code',
       'client_id': effectiveClientId,
-      'code': code.trim(),
+      'code': trimmedCode,
       'redirect_uri': pending.redirectUri,
       'code_verifier': pending.codeVerifier,
       'resource': SiwcEndpoints.resourceIndicator,
     };
     final String encodedBody = Uri(queryParameters: formData).query;
+    final int delayMs =
+        callbackReceivedAt == null
+            ? -1
+            : DateTime.now()
+                .toUtc()
+                .difference(callbackReceivedAt)
+                .inMilliseconds;
+    bool retriedAfterForeground = false;
+
+    String buildDiag() {
+      final String trimmedCbClient = (returnedClientId ?? '').trim();
+      final String cbClientDiag =
+          trimmedCbClient.isEmpty
+              ? 'none'
+              : (trimmedCbClient.length > 10
+                  ? '${trimmedCbClient.substring(0, 10)}...len=${trimmedCbClient.length}'
+                  : '$trimmedCbClient(len=${trimmedCbClient.length})');
+      final int port = Uri.tryParse(pending.redirectUri)?.port ?? 0;
+      return 'mode=${pending.isDynamicRegistration ? 'dynamic' : 'saved'} '
+          'cb_client=$cbClientDiag '
+          'cb_keys=[${callbackQueryKeys.join(',')}] '
+          'cb_scope=${callbackScope ?? 'none'} '
+          'code_len=${trimmedCode.length} '
+          'delay_ms=$delayMs '
+          'fg_retry=$retriedAfterForeground '
+          'port=$port';
+    }
+
+    Future<Response<Map<String, Object?>>> sendTokenPost() {
+      return _dio.post<Map<String, Object?>>(
+        endpoint,
+        data: encodedBody,
+        options: Options(
+          contentType: Headers.formUrlEncodedContentType,
+          headers: const <String, String>{
+            'Accept': 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+        ),
+      );
+    }
 
     try {
-      // Never retry a single-use authorization_code POST — resubmission causes invalid_grant.
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            SiwcEndpoints.tokenEndpoint,
-            data: encodedBody,
-            options: Options(
-              contentType: Headers.formUrlEncodedContentType,
-              headers: const <String, String>{'Accept': 'application/json'},
-            ),
-          );
+      Response<Map<String, Object?>> res;
+      try {
+        // Immediate 0ms POST while the single-use code is fresh.
+        res = await sendTokenPost();
+      } on DioException catch (e) {
+        if (!_isPreConnectError(e) ||
+            waitForForegroundOnPreConnectError == null) {
+          rethrow;
+        }
+        retriedAfterForeground = true;
+        await waitForForegroundOnPreConnectError();
+        if (_useDnsPrewarm) {
+          await _prewarmAuthHost();
+        }
+        res = await sendTokenPost();
+      }
+
       final SiwcSession session = _parseTokenResponse(
         res.data ?? const <String, Object?>{},
         clientId: effectiveClientId,
@@ -381,8 +438,17 @@ class SiwcAuthService {
       await _persist(session);
       return session;
     } on DioException catch (e) {
-      throw AuthException('ChatGPT sign-in failed: ${_extractError(e)}');
+      throw AuthException(
+        'ChatGPT sign-in failed: ${_extractError(e, diagnosticSummary: buildDiag())}',
+      );
     }
+  }
+
+  static bool _isPreConnectError(DioException e) {
+    if (e.response != null) return false;
+    return e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.error is SocketException;
   }
 
   Future<void> _prewarmAuthHost() async {
@@ -555,7 +621,8 @@ class SiwcAuthService {
     );
   }
 
-  String _extractError(DioException e) {
+  String _extractError(DioException e, {String? diagnosticSummary}) {
+    final int? statusCode = e.response?.statusCode;
     final String? requestId = e.response?.headers.value('x-request-id');
     final Object? raw = e.response?.data;
     Map<String, Object?>? body;
@@ -570,18 +637,28 @@ class SiwcAuthService {
       }
     }
 
+    final StringBuffer buf = StringBuffer();
     if (body != null) {
       final String errorCode = (body['error'] as String?)?.trim() ?? '';
+      final String errorReason =
+          (body['error_reason'] as String?)?.trim() ?? '';
+      final Object? detailRaw = body['detail'];
       final String errorDesc =
-          ((body['error_description'] ?? body['message']) as String?)?.trim() ??
+          ((body['error_description'] ??
+                      (detailRaw is String ? detailRaw : null) ??
+                      body['message'])
+                  as String?)
+              ?.trim() ??
           '';
-      final StringBuffer buf = StringBuffer();
-      if (errorCode.isNotEmpty && errorDesc.isNotEmpty) {
-        buf.write('$errorCode: $errorDesc');
-      } else if (errorCode.isNotEmpty) {
+
+      if (errorCode.isNotEmpty) {
         buf.write(errorCode);
-      } else if (errorDesc.isNotEmpty) {
-        buf.write(errorDesc);
+      }
+      if (errorReason.isNotEmpty) {
+        buf.write(buf.isNotEmpty ? ' ($errorReason)' : errorReason);
+      }
+      if (errorDesc.isNotEmpty) {
+        buf.write(buf.isNotEmpty ? ': $errorDesc' : errorDesc);
       }
       if (errorCode == 'invalid_grant') {
         buf.write(
@@ -589,16 +666,20 @@ class SiwcAuthService {
           'app registration is stale. Tap "Reset registration" and try again.)',
         );
       }
-      if (buf.isNotEmpty) {
-        if (requestId != null && requestId.trim().isNotEmpty) {
-          buf.write(' [request-id: ${requestId.trim()}]');
-        }
-        return buf.toString();
-      }
     }
-    final String fallback = e.message ?? 'Network error';
-    return (requestId != null && requestId.trim().isNotEmpty)
-        ? '$fallback [request-id: ${requestId.trim()}]'
-        : fallback;
+
+    if (buf.isEmpty) {
+      buf.write(e.message ?? 'Network error');
+    }
+    if (statusCode != null) {
+      buf.write(' [http: $statusCode]');
+    }
+    if (requestId != null && requestId.trim().isNotEmpty) {
+      buf.write(' [request-id: ${requestId.trim()}]');
+    }
+    if (diagnosticSummary != null && diagnosticSummary.trim().isNotEmpty) {
+      buf.write('\nDiag: ${diagnosticSummary.trim()}');
+    }
+    return buf.toString();
   }
 }

@@ -43,6 +43,7 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
   bool _isRecording = false;
   bool _isPaused = false;
   bool _isBusy = false;
+  bool _isConnectingChatGpt = false;
   String? _activeSessionId;
   AiExtraction? _latestExtraction;
   String? _statusMessage;
@@ -150,6 +151,12 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
   }
 
   Future<void> _connectChatGpt() async {
+    if (_isConnectingChatGpt) return;
+    setState(() {
+      _isConnectingChatGpt = true;
+      _statusMessage = null;
+    });
+
     final env = ref.read(environmentConfigProvider);
     final SiwcAuthService siwcService = ref.read(siwcAuthServiceProvider);
 
@@ -294,9 +301,8 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
         return;
       }
 
-      // Dismiss Chrome Custom Tabs & wait until Android resumes foreground networking.
-      await ensureAppForegroundForOAuth();
-
+      // Exchange the single-use code immediately (0ms delay). Fall back to
+      // waiting for foreground ONLY if a pre-connect socket/DNS error occurs.
       await ref
           .read(siwcSessionProvider.notifier)
           .completeAuthorization(
@@ -304,7 +310,12 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
             code: result.code!,
             returnedState: result.state ?? '',
             returnedClientId: result.clientId,
+            waitForForegroundOnPreConnectError: ensureAppForegroundForOAuth,
+            callbackReceivedAt: result.receivedAt,
+            callbackQueryKeys: result.queryKeys,
+            callbackScope: result.scope,
           );
+      unawaited(closeInAppWebView().catchError((Object _) {}));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -319,6 +330,9 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
     } finally {
       if (loopbackServer != null) {
         await loopbackServer.close();
+      }
+      if (mounted) {
+        setState(() => _isConnectingChatGpt = false);
       }
     }
   }
@@ -544,7 +558,10 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                                 if (!isSiwcReady) ...<Widget>[
                                   FilledButton.tonalIcon(
                                     onPressed:
-                                        () => unawaited(_connectChatGpt()),
+                                        _isConnectingChatGpt
+                                            ? null
+                                            : () =>
+                                                unawaited(_connectChatGpt()),
                                     icon: const Icon(
                                       Icons.login_rounded,
                                       size: 18,
@@ -552,22 +569,30 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
                                     label: const Text('Continue with ChatGPT'),
                                   ),
                                   TextButton.icon(
-                                    onPressed: () async {
-                                      await ref
-                                          .read(siwcSessionProvider.notifier)
-                                          .resetDynamicRegistration();
-                                      if (!context.mounted) return;
-                                      setState(() => _statusMessage = null);
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Cleared saved ChatGPT registration',
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                    onPressed:
+                                        _isConnectingChatGpt
+                                            ? null
+                                            : () async {
+                                              await ref
+                                                  .read(
+                                                    siwcSessionProvider
+                                                        .notifier,
+                                                  )
+                                                  .resetDynamicRegistration();
+                                              if (!context.mounted) return;
+                                              setState(
+                                                () => _statusMessage = null,
+                                              );
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Cleared saved ChatGPT registration',
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                     icon: const Icon(
                                       Icons.restart_alt_rounded,
                                       size: 18,

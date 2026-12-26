@@ -27,6 +27,10 @@ class SiwcSessionNotifier extends AsyncNotifier<SiwcSession?> {
     required String code,
     required String returnedState,
     String? returnedClientId,
+    Future<void> Function()? waitForForegroundOnPreConnectError,
+    DateTime? callbackReceivedAt,
+    List<String> callbackQueryKeys = const <String>[],
+    String? callbackScope,
   }) async {
     final SiwcSession session = await ref
         .read(siwcAuthServiceProvider)
@@ -35,6 +39,11 @@ class SiwcSessionNotifier extends AsyncNotifier<SiwcSession?> {
           code: code,
           returnedState: returnedState,
           returnedClientId: returnedClientId,
+          waitForForegroundOnPreConnectError:
+              waitForForegroundOnPreConnectError,
+          callbackReceivedAt: callbackReceivedAt,
+          callbackQueryKeys: callbackQueryKeys,
+          callbackScope: callbackScope,
         );
     state = AsyncData<SiwcSession?>(session);
   }
