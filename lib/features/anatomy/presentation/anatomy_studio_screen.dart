@@ -40,6 +40,7 @@ class _AnatomyStudioScreenState extends ConsumerState<AnatomyStudioScreen> {
   bool _showLandmarks = true;
   bool _showPlane = false;
   double _planeY = 0.0;
+  AnatomyDisplayMode _displayMode = AnatomyDisplayMode.tissueAndBones;
   String _sideFilter = 'all'; // all | right | left
   String? _selectedLandmarkId;
   String? _connectStartLandmarkId;
@@ -387,6 +388,7 @@ class _AnatomyStudioScreenState extends ConsumerState<AnatomyStudioScreen> {
                             showLandmarks: _showLandmarks,
                             sideFilter: _sideFilter,
                             isDark: isDark,
+                            displayMode: _displayMode,
                             circumferencePlaneY: _showPlane ? _planeY : null,
                           ),
                         ),
@@ -410,6 +412,15 @@ class _AnatomyStudioScreenState extends ConsumerState<AnatomyStudioScreen> {
                       (AnatomyCameraPreset preset) => ActionChip(
                         label: Text(preset.label),
                         onPressed: () => _applyPreset(preset),
+                      ),
+                    ),
+                    ...AnatomyDisplayMode.values.map(
+                      (AnatomyDisplayMode mode) => ChoiceChip(
+                        label: Text(mode.label),
+                        selected: _displayMode == mode,
+                        onSelected: (bool sel) {
+                          if (sel) setState(() => _displayMode = mode);
+                        },
                       ),
                     ),
                     IconButton(

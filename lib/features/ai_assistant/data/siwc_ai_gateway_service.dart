@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 
 import '../../../core/errors/app_exception.dart';
+import '../../../core/services/resilient_http_client.dart';
 import '../domain/ai_models.dart';
 import 'ai_gateway_service.dart';
 import 'siwc_auth_service.dart';
@@ -21,15 +22,13 @@ class SiwcChatGptAiGatewayService implements AiGatewayService {
   }) : _authService = authService,
        _dio =
            dio ??
-           Dio(
-             BaseOptions(
-               baseUrl: 'https://api.openai.com',
-               connectTimeout: const Duration(seconds: 25),
-               receiveTimeout: const Duration(seconds: 60),
-               headers: const <String, String>{
-                 'Content-Type': 'application/json',
-               },
-             ),
+           ResilientHttpClient.createDio(
+             baseUrl: 'https://api.openai.com',
+             connectTimeout: const Duration(seconds: 25),
+             receiveTimeout: const Duration(seconds: 60),
+             headers: const <String, Object?>{
+               'Content-Type': 'application/json',
+             },
            );
 
   static const String _fallbackModelSlug = 'gpt-4o-mini';
@@ -78,15 +77,18 @@ STRICT CLINICAL SAFETY RULES:
       return _cachedDiscoveredModel!;
     }
     try {
-      final Response<Object?> res = await _dio.get<Object?>(
-        '/v1/models',
-        options: Options(
-          headers: <String, String>{
-            'Authorization': 'Bearer $accessToken',
-            'Accept': 'application/json',
-          },
-        ),
-      );
+      final Response<Object?> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.get<Object?>(
+              '/v1/models',
+              options: Options(
+                headers: <String, String>{
+                  'Authorization': 'Bearer $accessToken',
+                  'Accept': 'application/json',
+                },
+              ),
+            ),
+          );
       final Object? raw = res.data;
       final Map<String, Object?>? body =
           raw is Map<String, Object?>
@@ -143,41 +145,44 @@ STRICT CLINICAL SAFETY RULES:
 
     try {
       final String selectedModel = await resolveModel(siwcToken);
-      final Response<String> res = await _dio.post<String>(
-        '/v1/responses',
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: <String, String>{
-            'Authorization': 'Bearer $siwcToken',
-            'Accept': 'text/event-stream, application/json',
+      final Response<String>
+      res = await ResilientHttpClient.runWithConnectionRetry(
+        () => _dio.post<String>(
+          '/v1/responses',
+          options: Options(
+            responseType: ResponseType.plain,
+            headers: <String, String>{
+              'Authorization': 'Bearer $siwcToken',
+              'Accept': 'text/event-stream, application/json',
+            },
+          ),
+          data: <String, Object?>{
+            'model': selectedModel,
+            'store': false,
+            'stream': true,
+            'instructions': _clinicalSafetyInstructions,
+            'input': <Map<String, String>>[
+              <String, String>{
+                'role': 'user',
+                'content': jsonEncode(<String, Object?>{
+                  'task':
+                      'Ask ONE concise follow-up question in the requested language without repeating answered topics.',
+                  'language': language.code,
+                  'protocol_context': protocolTitle,
+                  'transcript': transcript,
+                  'output_schema': <String, Object?>{
+                    'question': 'string',
+                    'missing_topics': <String>['string'],
+                    'contradictions': <String>['string'],
+                  },
+                }),
+              },
+            ],
+            'text': <String, Object?>{
+              'format': <String, String>{'type': 'json_object'},
+            },
           },
         ),
-        data: <String, Object?>{
-          'model': selectedModel,
-          'store': false,
-          'stream': true,
-          'instructions': _clinicalSafetyInstructions,
-          'input': <Map<String, String>>[
-            <String, String>{
-              'role': 'user',
-              'content': jsonEncode(<String, Object?>{
-                'task':
-                    'Ask ONE concise follow-up question in the requested language without repeating answered topics.',
-                'language': language.code,
-                'protocol_context': protocolTitle,
-                'transcript': transcript,
-                'output_schema': <String, Object?>{
-                  'question': 'string',
-                  'missing_topics': <String>['string'],
-                  'contradictions': <String>['string'],
-                },
-              }),
-            },
-          ],
-          'text': <String, Object?>{
-            'format': <String, String>{'type': 'json_object'},
-          },
-        },
       );
       final String rawText = parseResponsesPayload(res.data ?? '');
       final Map<String, Object?> parsed = _safeDecode(rawText);
@@ -218,41 +223,44 @@ STRICT CLINICAL SAFETY RULES:
 
     try {
       final String selectedModel = await resolveModel(siwcToken);
-      final Response<String> res = await _dio.post<String>(
-        '/v1/responses',
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: <String, String>{
-            'Authorization': 'Bearer $siwcToken',
-            'Accept': 'text/event-stream, application/json',
+      final Response<String>
+      res = await ResilientHttpClient.runWithConnectionRetry(
+        () => _dio.post<String>(
+          '/v1/responses',
+          options: Options(
+            responseType: ResponseType.plain,
+            headers: <String, String>{
+              'Authorization': 'Bearer $siwcToken',
+              'Accept': 'text/event-stream, application/json',
+            },
+          ),
+          data: <String, Object?>{
+            'model': selectedModel,
+            'store': false,
+            'stream': true,
+            'instructions': _clinicalSafetyInstructions,
+            'input': <Map<String, String>>[
+              <String, String>{
+                'role': 'user',
+                'content': jsonEncode(<String, Object?>{
+                  'task':
+                      'Extract structured P&O clinical history strictly from the transcript.',
+                  'language': language.code,
+                  'protocol_context': protocolTitle,
+                  'required_keys': _requiredKeys,
+                  'also_include': <String>[
+                    'unanswered_questions',
+                    'contradictions',
+                  ],
+                  'transcript': transcript,
+                }),
+              },
+            ],
+            'text': <String, Object?>{
+              'format': <String, String>{'type': 'json_object'},
+            },
           },
         ),
-        data: <String, Object?>{
-          'model': selectedModel,
-          'store': false,
-          'stream': true,
-          'instructions': _clinicalSafetyInstructions,
-          'input': <Map<String, String>>[
-            <String, String>{
-              'role': 'user',
-              'content': jsonEncode(<String, Object?>{
-                'task':
-                    'Extract structured P&O clinical history strictly from the transcript.',
-                'language': language.code,
-                'protocol_context': protocolTitle,
-                'required_keys': _requiredKeys,
-                'also_include': <String>[
-                  'unanswered_questions',
-                  'contradictions',
-                ],
-                'transcript': transcript,
-              }),
-            },
-          ],
-          'text': <String, Object?>{
-            'format': <String, String>{'type': 'json_object'},
-          },
-        },
       );
       final String rawText = parseResponsesPayload(res.data ?? '');
       return AiExtractionResult(

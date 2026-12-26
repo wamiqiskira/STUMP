@@ -377,11 +377,39 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                               ),
                               if (_error != null) ...<Widget>[
                                 const SizedBox(height: 10),
-                                Text(
-                                  _error!,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: AppColors.statusDanger,
-                                  ),
+                                Builder(
+                                  builder: (BuildContext ctx) {
+                                    final bool isDark =
+                                        theme.brightness == Brightness.dark;
+                                    final Color bg =
+                                        isDark
+                                            ? const Color(0xFF3B1A1D)
+                                            : const Color(0xFFFEF2F2);
+                                    final Color border =
+                                        isDark
+                                            ? const Color(0xFF7F3439)
+                                            : const Color(0xFFFECACA);
+                                    final Color fg =
+                                        isDark
+                                            ? const Color(0xFFFFA8A8)
+                                            : const Color(0xFFB91C1C);
+                                    return Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: bg,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: border),
+                                      ),
+                                      child: Text(
+                                        _error!,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: fg,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ],
                               const SizedBox(height: 16),

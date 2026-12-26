@@ -92,6 +92,22 @@ class AuthSessionNotifier extends AsyncNotifier<AuthSession?> {
     state = AsyncData<AuthSession?>(session);
   }
 
+  Future<void> signInWithGoogleIdToken({
+    required String idToken,
+    String? accessToken,
+    String? nonce,
+  }) async {
+    final AuthSession session = await ref
+        .read(authRepositoryProvider)
+        .signInWithGoogleIdToken(
+          idToken: idToken,
+          accessToken: accessToken,
+          nonce: nonce,
+        );
+    await ref.read(offlineGuestModeProvider.notifier).clearOfflineGuest();
+    state = AsyncData<AuthSession?>(session);
+  }
+
   Future<void> signOut() async {
     await ref.read(authRepositoryProvider).signOut();
     final EnvironmentConfig env = ref.read(environmentConfigProvider);

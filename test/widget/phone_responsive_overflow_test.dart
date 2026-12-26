@@ -57,7 +57,7 @@ void main() {
   });
 
   testWidgets(
-    'Notes-style Home and Unified Ottobock Sheet render cleanly on 390x844 phone with zero overflow',
+    'Notes-style Home and Unified Anatomical Sheet render cleanly on 390x844 phone with zero overflow',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -93,10 +93,10 @@ void main() {
         await tester.pumpAndSettle();
 
         final Finder circCanvas = find.byKey(
-          const ValueKey<String>('ottobock_circ_canvas'),
+          const ValueKey<String>('anatomical_circ_canvas'),
         );
         final Finder longCanvas = find.byKey(
-          const ValueKey<String>('ottobock_long_canvas'),
+          const ValueKey<String>('anatomical_long_canvas'),
         );
         expect(circCanvas, findsOneWidget);
         expect(longCanvas, findsOneWidget);

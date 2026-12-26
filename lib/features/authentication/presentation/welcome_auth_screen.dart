@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/widgets/clinical_card.dart';
-import '../../../shared/themes/app_colors.dart';
 import 'auth_providers.dart';
 import 'google_oauth_flow.dart';
 
@@ -283,25 +282,38 @@ class _WelcomeAuthScreenState extends ConsumerState<WelcomeAuthScreen> {
                         ),
                         if (_error != null) ...<Widget>[
                           const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.statusDanger.withValues(
-                                alpha: 0.1,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.statusDanger.withValues(
-                                  alpha: 0.35,
+                          Builder(
+                            builder: (BuildContext ctx) {
+                              final bool isDark =
+                                  theme.brightness == Brightness.dark;
+                              final Color bg =
+                                  isDark
+                                      ? const Color(0xFF3B1A1D)
+                                      : const Color(0xFFFEF2F2);
+                              final Color border =
+                                  isDark
+                                      ? const Color(0xFF7F3439)
+                                      : const Color(0xFFFECACA);
+                              final Color fg =
+                                  isDark
+                                      ? const Color(0xFFFFA8A8)
+                                      : const Color(0xFFB91C1C);
+                              return Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: bg,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: border),
                                 ),
-                              ),
-                            ),
-                            child: Text(
-                              _error!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: AppColors.statusDanger,
-                              ),
-                            ),
+                                child: Text(
+                                  _error!,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: fg,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                         const SizedBox(height: 16),

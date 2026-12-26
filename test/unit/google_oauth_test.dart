@@ -230,4 +230,73 @@ void main() {
       throwsA(isA<OfflineException>()),
     );
   });
+
+  test(
+    'signInWithGoogleIdToken exchanges native id_token via grant_type=id_token and enriches clinic',
+    () async {
+      final _MemStorage storage = _MemStorage();
+      String? tokenGrantType;
+      Map<String, Object?>? tokenBody;
+
+      final Dio dio = Dio(BaseOptions(baseUrl: cloudEnv.supabaseUrl));
+      dio.httpClientAdapter = _MockAdapter((RequestOptions opts) {
+        if (opts.path == '/auth/v1/token') {
+          tokenGrantType = opts.queryParameters['grant_type']?.toString();
+          tokenBody = Map<String, Object?>.from(
+            opts.data as Map<String, Object?>,
+          );
+          return ResponseBody.fromString(
+            jsonEncode(<String, Object?>{
+              'access_token': 'sb-native-google-1',
+              'refresh_token': 'sb-native-refresh-1',
+              'expires_in': 3600,
+              'user': <String, Object?>{
+                'id': 'user-native-1',
+                'email': 'dr.meera@example.com',
+                'user_metadata': <String, Object?>{'name': 'Dr. Meera Nair'},
+                'app_metadata': <String, Object?>{},
+              },
+            }),
+            200,
+            headers: <String, List<String>>{
+              Headers.contentTypeHeader: <String>['application/json'],
+            },
+          );
+        }
+        if (opts.path == '/rest/v1/clinic_members') {
+          return ResponseBody.fromString(
+            jsonEncode(<Object?>[
+              <String, Object?>{
+                'clinic_id': 'clinic-native-99',
+                'role': 'clinic_admin',
+                'clinics': <String, Object?>{'name': "Dr. Meera Nair's Clinic"},
+              },
+            ]),
+            200,
+            headers: <String, List<String>>{
+              Headers.contentTypeHeader: <String>['application/json'],
+            },
+          );
+        }
+        return ResponseBody.fromString('{}', 404);
+      });
+
+      final SupabaseAuthRepository repo = SupabaseAuthRepository(
+        environment: cloudEnv,
+        storage: storage,
+        dio: dio,
+      );
+      final AuthSession session = await repo.signInWithGoogleIdToken(
+        idToken: 'google-oidc-jwt-123',
+        accessToken: 'google-at-456',
+      );
+      expect(tokenGrantType, 'id_token');
+      expect(tokenBody?['provider'], 'google');
+      expect(tokenBody?['id_token'], 'google-oidc-jwt-123');
+      expect(tokenBody?['access_token'], 'google-at-456');
+      expect(session.fullName, 'Dr. Meera Nair');
+      expect(session.clinicId, 'clinic-native-99');
+      expect((await repo.restoreSession())?.accessToken, 'sb-native-google-1');
+    },
+  );
 }

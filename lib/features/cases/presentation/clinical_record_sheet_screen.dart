@@ -47,7 +47,7 @@ class _PendingDiagramEntry {
 }
 
 /// Unified single-page dynamic clinical record combining Patient + Device +
-/// Ottobock 1-inch Diagrams + Clinic Sketchpad + Notes + Photos + Fabrication + PDF.
+/// Anatomical 1-inch Diagrams + Clinic Sketchpad + Notes + Photos + Fabrication + PDF.
 class ClinicalRecordSheetScreen extends ConsumerStatefulWidget {
   const ClinicalRecordSheetScreen({super.key, this.caseId});
 
@@ -282,7 +282,7 @@ class _ClinicalRecordSheetScreenState
         }
       }
     } else {
-      // Pre-select BK prosthesis so the Ottobock BK sheet shows right away!
+      // Pre-select BK prosthesis so the default anatomical BK sheet shows right away!
       for (final Device d in devs) {
         if (d.id == 'dev-pros-ll-bk') {
           _deviceId = d.id;
@@ -474,7 +474,7 @@ class _ClinicalRecordSheetScreenState
         }
       }
 
-      // Persist every entered Ottobock diagram measurement losslessly (canonical mm).
+      // Persist every entered anatomical diagram measurement losslessly (canonical mm).
       final List<MapEntry<String, _PendingDiagramEntry>> pending =
           _dirtyEntries.entries.toList();
       for (final MapEntry<String, _PendingDiagramEntry> item in pending) {
@@ -1261,7 +1261,7 @@ class _ClinicalRecordSheetScreenState
                         ),
                         const SizedBox(height: 16),
 
-                        // SECTION 2 — Ottobock-style Interactive Measurement Diagrams (1" levels)
+                        // SECTION 2 — Interactive Anatomical Measurement Diagrams (1" levels)
                         KeyedSubtree(
                           key: _kDiagrams,
                           child: InteractiveMeasurementDiagrams(

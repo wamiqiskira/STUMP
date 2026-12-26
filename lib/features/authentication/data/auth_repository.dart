@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import '../../../app/environment.dart';
 import '../../../core/constants/clinical_constants.dart';
 import '../../../core/errors/app_exception.dart';
+import '../../../core/services/resilient_http_client.dart';
 import '../../../core/services/secure_storage_service.dart';
 import '../domain/auth_models.dart';
 
@@ -38,6 +39,11 @@ abstract class AuthRepository {
   Future<AuthSession> completeGoogleOAuth({
     required SupabaseOAuthPending pending,
     required String authCode,
+  });
+  Future<AuthSession> signInWithGoogleIdToken({
+    required String idToken,
+    String? accessToken,
+    String? nonce,
   });
   Future<AuthSession?> refreshSession(AuthSession current);
   Future<void> signOut();
@@ -144,6 +150,18 @@ class LocalOfflineAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AuthSession> signInWithGoogleIdToken({
+    required String idToken,
+    String? accessToken,
+    String? nonce,
+  }) async {
+    throw const OfflineException(
+      'Cloud backend is not configured. Rebuild with SUPABASE_URL and '
+      'SUPABASE_ANON_KEY to enable native Sign in with Google.',
+    );
+  }
+
+  @override
   Future<AuthSession?> refreshSession(AuthSession current) async => current;
 
   @override
@@ -172,16 +190,14 @@ class SupabaseAuthRepository implements AuthRepository {
        _storage = storage,
        _dio =
            dio ??
-           Dio(
-             BaseOptions(
-               baseUrl: environment.supabaseUrl,
-               connectTimeout: const Duration(seconds: 15),
-               receiveTimeout: const Duration(seconds: 15),
-               headers: <String, String>{
-                 'apikey': environment.supabaseAnonKey,
-                 'Content-Type': 'application/json',
-               },
-             ),
+           ResilientHttpClient.createDio(
+             baseUrl: environment.supabaseUrl,
+             connectTimeout: const Duration(seconds: 20),
+             receiveTimeout: const Duration(seconds: 20),
+             headers: <String, Object?>{
+               'apikey': environment.supabaseAnonKey,
+               'Content-Type': 'application/json',
+             },
            );
 
   final EnvironmentConfig _env;
@@ -211,11 +227,16 @@ class SupabaseAuthRepository implements AuthRepository {
     required String password,
   }) async {
     try {
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            '/auth/v1/token',
-            queryParameters: <String, String>{'grant_type': 'password'},
-            data: <String, String>{'email': email.trim(), 'password': password},
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              '/auth/v1/token',
+              queryParameters: <String, String>{'grant_type': 'password'},
+              data: <String, String>{
+                'email': email.trim(),
+                'password': password,
+              },
+            ),
           );
       final AuthSession parsed = _parseAuthResponse(res.data ?? const {});
       final AuthSession session = await _enrichClinicMembership(parsed);
@@ -233,14 +254,16 @@ class SupabaseAuthRepository implements AuthRepository {
     required String fullName,
   }) async {
     try {
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            '/auth/v1/signup',
-            data: <String, Object?>{
-              'email': email.trim(),
-              'password': password,
-              'data': <String, String>{'full_name': fullName.trim()},
-            },
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              '/auth/v1/signup',
+              data: <String, Object?>{
+                'email': email.trim(),
+                'password': password,
+                'data': <String, String>{'full_name': fullName.trim()},
+              },
+            ),
           );
       final Map<String, Object?> data = res.data ?? const {};
       if (data['access_token'] == null) {
@@ -299,14 +322,51 @@ class SupabaseAuthRepository implements AuthRepository {
       );
     }
     try {
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            '/auth/v1/token',
-            queryParameters: <String, String>{'grant_type': 'pkce'},
-            data: <String, String>{
-              'auth_code': trimmedCode,
-              'code_verifier': pending.codeVerifier,
-            },
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              '/auth/v1/token',
+              queryParameters: <String, String>{'grant_type': 'pkce'},
+              data: <String, String>{
+                'auth_code': trimmedCode,
+                'code_verifier': pending.codeVerifier,
+              },
+            ),
+          );
+      final AuthSession parsed = _parseAuthResponse(res.data ?? const {});
+      final AuthSession session = await _enrichClinicMembership(parsed);
+      await _persist(session);
+      return session;
+    } on DioException catch (e) {
+      throw AuthException('Google sign-in failed: ${_extractError(e)}');
+    }
+  }
+
+  @override
+  Future<AuthSession> signInWithGoogleIdToken({
+    required String idToken,
+    String? accessToken,
+    String? nonce,
+  }) async {
+    final String trimmedId = idToken.trim();
+    if (trimmedId.isEmpty) {
+      throw const AuthException('Google sign-in did not return an ID token.');
+    }
+    try {
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              '/auth/v1/token',
+              queryParameters: <String, String>{'grant_type': 'id_token'},
+              data: <String, String>{
+                'provider': 'google',
+                'id_token': trimmedId,
+                if (accessToken != null && accessToken.trim().isNotEmpty)
+                  'access_token': accessToken.trim(),
+                if (nonce != null && nonce.trim().isNotEmpty)
+                  'nonce': nonce.trim(),
+              },
+            ),
           );
       final AuthSession parsed = _parseAuthResponse(res.data ?? const {});
       final AuthSession session = await _enrichClinicMembership(parsed);
@@ -323,11 +383,13 @@ class SupabaseAuthRepository implements AuthRepository {
       return null;
     }
     try {
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            '/auth/v1/token',
-            queryParameters: <String, String>{'grant_type': 'refresh_token'},
-            data: <String, String>{'refresh_token': current.refreshToken!},
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              '/auth/v1/token',
+              queryParameters: <String, String>{'grant_type': 'refresh_token'},
+              data: <String, String>{'refresh_token': current.refreshToken!},
+            ),
           );
       final AuthSession refreshed = _parseAuthResponse(
         res.data ?? const {},
@@ -418,21 +480,24 @@ class SupabaseAuthRepository implements AuthRepository {
       return base;
     }
     try {
-      final Response<List<Object?>> res = await _dio.get<List<Object?>>(
-        '/rest/v1/clinic_members',
-        queryParameters: <String, String>{
-          'profile_id': 'eq.${base.userId}',
-          'is_active': 'eq.true',
-          'deleted_at': 'is.null',
-          'select': 'clinic_id,role,clinics(name)',
-          'limit': '1',
-        },
-        options: Options(
-          headers: <String, String>{
-            'Authorization': 'Bearer ${base.accessToken}',
-          },
-        ),
-      );
+      final Response<List<Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.get<List<Object?>>(
+              '/rest/v1/clinic_members',
+              queryParameters: <String, String>{
+                'profile_id': 'eq.${base.userId}',
+                'is_active': 'eq.true',
+                'deleted_at': 'is.null',
+                'select': 'clinic_id,role,clinics(name)',
+                'limit': '1',
+              },
+              options: Options(
+                headers: <String, String>{
+                  'Authorization': 'Bearer ${base.accessToken}',
+                },
+              ),
+            ),
+          );
       final List<Object?> rows = res.data ?? const <Object?>[];
       if (rows.isNotEmpty && rows.first is Map<String, Object?>) {
         final Map<String, Object?> row = rows.first! as Map<String, Object?>;

@@ -1,23 +1,70 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/services/app_foreground_waiter.dart';
 import '../../../core/services/app_providers.dart';
 import '../../../core/services/oauth_loopback_server.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
 import 'auth_providers.dart';
 
-/// Launches Supabase Auth Google OAuth 2.0 + PKCE (`s256`) in the system
-/// browser using an ephemeral `http://127.0.0.1:<port>/auth/callback` loopback
-/// listener (zero secrets or custom domains required in the APK).
+/// Launches Google Sign-In using:
+/// 1. Native Android/iOS Credential Manager / account picker (`grant_type=id_token`)
+///    when `GOOGLE_WEB_CLIENT_ID` is configured — displays **P&O Clinical Studio**
+///    directly without showing `*.supabase.co` in a browser tab.
+/// 2. Resilient browser OAuth 2.0 + PKCE (`s256`) over an ephemeral
+///    `http://127.0.0.1:<port>/auth/callback` listener as fallback (auto-dismissing
+///    Chrome Custom Tabs and waiting for foreground resume before `/token` POST).
 Future<({AuthSession? session, String? error})> runGoogleOAuthFlow({
   required BuildContext context,
   required WidgetRef ref,
 }) async {
   final env = ref.read(environmentConfigProvider);
+
+  // Fast path: native mobile Google Sign-In branded as "P&O Clinical Studio".
+  final bool isMobile =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+  if (isMobile && env.hasGoogleWebClientId) {
+    try {
+      final GoogleSignIn googleSignIn = GoogleSignIn(
+        serverClientId: env.googleWebClientId,
+        scopes: const <String>['email', 'profile'],
+      );
+      final GoogleSignInAccount? account = await googleSignIn.signIn();
+      if (account == null) {
+        // User explicitly cancelled the native account picker.
+        return (session: null, error: null);
+      }
+      final GoogleSignInAuthentication googleAuth =
+          await account.authentication;
+      final String? idToken = googleAuth.idToken;
+      if (idToken != null && idToken.trim().isNotEmpty) {
+        await ref
+            .read(authSessionProvider.notifier)
+            .signInWithGoogleIdToken(
+              idToken: idToken,
+              accessToken: googleAuth.accessToken,
+            );
+        return (
+          session: ref.read(authSessionProvider).valueOrNull,
+          error: null,
+        );
+      }
+      // Missing idToken (e.g. Play Services quirk) — fall through to PKCE browser flow.
+    } catch (_) {
+      // Non-cancel native/Play Services configuration issue — fall back cleanly to PKCE browser flow.
+    }
+  }
+
+  if (!context.mounted) return (session: null, error: null);
   final AuthRepository authRepo = ref.read(authRepositoryProvider);
 
   OAuthLoopbackServer? loopbackServer;
@@ -149,6 +196,9 @@ Future<({AuthSession? session, String? error})> runGoogleOAuthFlow({
         error: 'Google sign-in returned without an authorization code.',
       );
     }
+
+    // Dismiss Chrome Custom Tabs & wait until Android resumes foreground networking.
+    await ensureAppForegroundForOAuth();
 
     await ref
         .read(authSessionProvider.notifier)

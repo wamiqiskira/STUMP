@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 
 import '../app/environment.dart';
+import '../core/services/resilient_http_client.dart';
 import '../database/database.dart';
 
 /// Server response classification for an individual pushed mutation.
@@ -94,16 +95,14 @@ class SupabaseSyncRepository implements SyncRepository {
   SupabaseSyncRepository({required EnvironmentConfig environment, Dio? dio})
     : _dio =
           dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: environment.supabaseUrl,
-              connectTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(seconds: 20),
-              headers: <String, String>{
-                'apikey': environment.supabaseAnonKey,
-                'Content-Type': 'application/json',
-              },
-            ),
+          ResilientHttpClient.createDio(
+            baseUrl: environment.supabaseUrl,
+            connectTimeout: const Duration(seconds: 20),
+            receiveTimeout: const Duration(seconds: 20),
+            headers: <String, Object?>{
+              'apikey': environment.supabaseAnonKey,
+              'Content-Type': 'application/json',
+            },
           );
 
   final Dio _dio;

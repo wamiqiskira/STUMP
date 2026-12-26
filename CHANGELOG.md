@@ -2,6 +2,24 @@
 
 All notable changes to P&O Clinical Studio are documented in this file.
 
+## [1.4.0-beta.1] — 2026-12-26
+
+### Fixed (Google & ChatGPT OAuth `Failed host lookup` + Dark-Mode Error Contrast)
+- **RFC 8484 DNS-over-HTTPS Fallback (`ResilientHttpClient` / `DohResolver`):** Resolves hostnames via `1.1.1.1` / `8.8.8.8` DoH over IP literals whenever Android system DNS fails or is ISP-filtered (`Failed host lookup` on `*.supabase.co` networks), while preserving **100% strict TLS SNI + certificate verification** (original hostname passed to `SecureSocket.secure`). Includes TTL caching and transient connection retry backoff (`400ms`, `900ms`, `1800ms`; never retries 4xx/5xx responses).
+- **Foreground Resume & Chrome Custom Tabs Auto-Dismiss (`ensureAppForegroundForOAuth`):** Auto-closes Chrome Custom Tabs after loopback redirect capture and waits until Android returns to `AppLifecycleState.resumed` before firing token exchange POSTs in both Google OAuth and ChatGPT SIWC.
+- **Loopback-Only Android Network Security Config:** Added explicit system trust anchors inside `<base-config cleartextTrafficPermitted="false">` alongside the `127.0.0.1`-only loopback exception.
+- **High-Contrast Error Banners:** Updated error boxes on `WelcomeAuthScreen` and `AuthScreen` to `#FFA8A8` on `#3B1A1D` (dark) and `#B91C1C` on `#FEF2F2` (light).
+
+### Added (Native Android Google Sign-In Branding Support)
+- Added `google_sign_in` (`6.3.0`), `GOOGLE_WEB_CLIENT_ID` `--dart-define`, and `SupabaseAuthRepository.signInWithGoogleIdToken` (`POST /auth/v1/token?grant_type=id_token`). When `GOOGLE_WEB_CLIENT_ID` is supplied at build time, Android/iOS opens the native Google account picker branded **`P&O Clinical Studio`** (zero `*.supabase.co` URL in browser), falling back smoothly to the resilient PKCE flow if unavailable.
+
+### Redesigned (Natural Osteological Bones, Sculpted Tissue & Vendor-Neutral Naming)
+- **Shared Medical Illustration Engine (`lib/shared/widgets/anatomical_bone_renderer.dart`):** Multi-stop cylindrical ivory gradients, soft ambient occlusion, periosteal highlight ridges, hyaline articular cartilage glows, and natural cubic-Bezier bones (pelvis with hollow obturator foramina, femoral head/neck/trochanters/condyles, patella, tibia/fibula, humerus/radius/ulna, foot skeleton, waisted vertebrae & sweeping ribs) inside sculpted soft-tissue contours.
+- **Upgraded 2D Measurement Diagrams (`AnatomicalCircumferentialPainter`, `AnatomicalLongitudinalPainter`):** Replaced `ottobock_diagram_painter.dart` with `anatomical_diagram_painter.dart` using natural bones and sculpted organic limb/torso contours across all 5 P&O families.
+- **Upgraded 3D Anatomy Studio (`ProceduralAnatomyMesh`, `Anatomy3dPainter`, `AnatomyStudioScreen`):** Added anisotropic elliptical muscle-belly cross-sections and articulated 3D bone skeletons (`bonesFor`) across all 8 models, plus a 3-way view selector (**`Tissue + Bones`**, **`Skeleton`**, **`Wireframe`**).
+- **Vendor-Neutral Naming:** Removed all third-party company-name references from UI copy, filenames, classes, widget keys, comments, and tests (`0` hits in `lib/` and `test/`).
+- **Verification:** `SECRET_HITS=0`, `169 files` formatted, `flutter analyze` zero issues, `SQL_REFERENCES_COUNT=112`, **`87 passed, 0 failed`**, Signed Cloud APK **`72.35 MB`** (`75,865,221` bytes, SHA-256 `fd21d7fa88015786fcf793999c54407faae1ef11032d6f6b269e59641a61709c`, cert SHA-256 `c917dcd7579f59e73a7ea03b327ce67d8325d2f08b7d4652c7dc80a42f748f86`).
+
 ## [1.3.0-beta.1] — 2026-12-26
 
 ### Added (First-Open Sign in with Google & Welcome Onboarding Gate)

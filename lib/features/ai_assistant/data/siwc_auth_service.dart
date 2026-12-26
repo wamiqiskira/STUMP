@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/errors/app_exception.dart';
+import '../../../core/services/resilient_http_client.dart';
 import '../../../core/services/secure_storage_service.dart';
 
 /// Official OpenAI Sign in with ChatGPT (SIWC) OIDC endpoints and
@@ -139,11 +140,9 @@ class SiwcAuthService {
     : _storage = storage,
       _dio =
           dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(seconds: 20),
-            ),
+          ResilientHttpClient.createDio(
+            connectTimeout: const Duration(seconds: 20),
+            receiveTimeout: const Duration(seconds: 25),
           );
 
   static const String _storageKey = 'po_clinical_siwc_session_v1';
@@ -333,20 +332,22 @@ class SiwcAuthService {
     }
 
     try {
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            SiwcEndpoints.tokenEndpoint,
-            data: <String, String>{
-              'grant_type': 'authorization_code',
-              'client_id': effectiveClientId,
-              'code': code.trim(),
-              'redirect_uri': pending.redirectUri,
-              'code_verifier': pending.codeVerifier,
-              'resource': SiwcEndpoints.resourceIndicator,
-            },
-            options: Options(
-              contentType: Headers.formUrlEncodedContentType,
-              headers: const <String, String>{'Accept': 'application/json'},
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              SiwcEndpoints.tokenEndpoint,
+              data: <String, String>{
+                'grant_type': 'authorization_code',
+                'client_id': effectiveClientId,
+                'code': code.trim(),
+                'redirect_uri': pending.redirectUri,
+                'code_verifier': pending.codeVerifier,
+                'resource': SiwcEndpoints.resourceIndicator,
+              },
+              options: Options(
+                contentType: Headers.formUrlEncodedContentType,
+                headers: const <String, String>{'Accept': 'application/json'},
+              ),
             ),
           );
       final SiwcSession session = _parseTokenResponse(
@@ -412,18 +413,20 @@ class SiwcAuthService {
       return null;
     }
     try {
-      final Response<Map<String, Object?>> res = await _dio
-          .post<Map<String, Object?>>(
-            SiwcEndpoints.tokenEndpoint,
-            data: <String, String>{
-              'grant_type': 'refresh_token',
-              'client_id': current.clientId,
-              'refresh_token': current.refreshToken!,
-              'resource': SiwcEndpoints.resourceIndicator,
-            },
-            options: Options(
-              contentType: Headers.formUrlEncodedContentType,
-              headers: const <String, String>{'Accept': 'application/json'},
+      final Response<Map<String, Object?>> res =
+          await ResilientHttpClient.runWithConnectionRetry(
+            () => _dio.post<Map<String, Object?>>(
+              SiwcEndpoints.tokenEndpoint,
+              data: <String, String>{
+                'grant_type': 'refresh_token',
+                'client_id': current.clientId,
+                'refresh_token': current.refreshToken!,
+                'resource': SiwcEndpoints.resourceIndicator,
+              },
+              options: Options(
+                contentType: Headers.formUrlEncodedContentType,
+                headers: const <String, String>{'Accept': 'application/json'},
+              ),
             ),
           );
       final SiwcSession refreshed = _parseTokenResponse(

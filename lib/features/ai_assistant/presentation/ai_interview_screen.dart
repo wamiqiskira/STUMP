@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/services/app_foreground_waiter.dart';
 import '../../../core/services/app_providers.dart';
 import '../../../core/services/connectivity_service.dart';
 import '../../../core/widgets/clinical_card.dart';
@@ -291,6 +292,9 @@ class _AiInterviewScreenState extends ConsumerState<AiInterviewScreen>
         }
         return;
       }
+
+      // Dismiss Chrome Custom Tabs & wait until Android resumes foreground networking.
+      await ensureAppForegroundForOAuth();
 
       await ref
           .read(siwcSessionProvider.notifier)

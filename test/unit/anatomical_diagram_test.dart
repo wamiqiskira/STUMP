@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:po_clinical_studio/features/measurements/domain/anatomical_diagram_models.dart';
-import 'package:po_clinical_studio/features/measurements/presentation/ottobock_diagram_painter.dart';
+import 'package:po_clinical_studio/features/measurements/presentation/anatomical_diagram_painter.dart';
 
 void main() {
   test(
@@ -137,11 +137,11 @@ void main() {
         count: 7,
       );
       for (final st in stations) {
-        final double rightX = OttobockCircumferentialPainter.screenXFraction(
+        final double rightX = AnatomicalCircumferentialPainter.screenXFraction(
           st,
           isLeftSide: false,
         );
-        final double leftX = OttobockCircumferentialPainter.screenXFraction(
+        final double leftX = AnatomicalCircumferentialPainter.screenXFraction(
           st,
           isLeftSide: true,
         );

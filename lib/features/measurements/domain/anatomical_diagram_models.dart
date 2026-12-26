@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../../../core/constants/clinical_constants.dart';
 
-/// Anatomical diagram families modeled after Ottobock clinical measurement sheets.
+/// Anatomical diagram families for P&O clinical measurement sheets.
 enum DiagramFamily {
   bkProsthetic(
     'bk_prosthetic',
@@ -276,7 +276,7 @@ List<CircumferenceStationSpec> buildCircumferenceStations({
             : '$formatted${step.suffix}';
     final String shortTag =
         i == 0 ? '0${step.suffix}' : '$formatted${step.suffix}';
-    // Place stations right-to-left (proximal on right, distal on left) like Ottobock BK sheet!
+    // Place stations right-to-left (proximal on right, distal on left) like standard BK sheets.
     final double t = safeCount == 1 ? 0.5 : i / (safeCount - 1);
     final double normalizedX = 0.88 - (t * 0.78);
     return CircumferenceStationSpec(

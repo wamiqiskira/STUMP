@@ -34,6 +34,7 @@ class EnvironmentConfig {
     required this.supabaseUrl,
     required this.supabaseAnonKey,
     this.authRedirectUri = defaultAuthRedirectUri,
+    this.googleWebClientId = '',
     this.siwcClientId = '',
     this.siwcRedirectUri = defaultSiwcRedirectUri,
     this.siwcModel = '',
@@ -57,6 +58,10 @@ class EnvironmentConfig {
       'AUTH_REDIRECT_URI',
       defaultValue: defaultAuthRedirectUri,
     );
+    const String googleWebId = String.fromEnvironment(
+      'GOOGLE_WEB_CLIENT_ID',
+      defaultValue: '',
+    );
     const String siwcId = String.fromEnvironment(
       'SIWC_CLIENT_ID',
       defaultValue: '',
@@ -74,6 +79,7 @@ class EnvironmentConfig {
       supabaseUrl: url.trim(),
       supabaseAnonKey: anonKey.trim(),
       authRedirectUri: authRedirect.trim(),
+      googleWebClientId: googleWebId.trim(),
       siwcClientId: siwcId.trim(),
       siwcRedirectUri: siwcRedirect.trim(),
       siwcModel: siwcModel.trim(),
@@ -84,6 +90,7 @@ class EnvironmentConfig {
   final String supabaseUrl;
   final String supabaseAnonKey;
   final String authRedirectUri;
+  final String googleWebClientId;
   final String siwcClientId;
   final String siwcRedirectUri;
   final String siwcModel;
@@ -91,6 +98,10 @@ class EnvironmentConfig {
   /// True only when a cloud backend URL and public anon key are provided.
   bool get hasCloudBackend =>
       supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+
+  /// True when a public Google OAuth Web Client ID is supplied for native
+  /// Android/iOS Sign in with Google (`grant_type=id_token`).
+  bool get hasGoogleWebClientId => googleWebClientId.isNotEmpty;
 
   /// True when a public Sign in with ChatGPT OAuth Client ID is supplied.
   bool get hasSiwcClient => siwcClientId.isNotEmpty;

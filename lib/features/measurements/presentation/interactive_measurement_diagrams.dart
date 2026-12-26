@@ -8,9 +8,9 @@ import '../../../core/widgets/clinical_card.dart';
 import '../../../shared/themes/app_colors.dart';
 import '../../../shared/themes/app_typography.dart';
 import '../domain/anatomical_diagram_models.dart';
-import 'ottobock_diagram_painter.dart';
+import 'anatomical_diagram_painter.dart';
 
-/// Callback emitting a single measurement change from any Ottobock diagram pill.
+/// Callback emitting a single measurement change from any anatomical diagram pill.
 typedef DiagramValueChanged =
     void Function({
       required String measurementName,
@@ -21,7 +21,7 @@ typedef DiagramValueChanged =
       required double? numericValue,
     });
 
-/// Full interactive Ottobock-style measurement sheet:
+/// Full interactive anatomical measurement sheet:
 /// 1) Circumferential wireframe levels (every 1 inch, pixel-aligned callout pills)
 /// 2) Longitudinal Sound vs Affected bilateral brackets + live auto-deltas
 /// 3) AP / ML calliper diameter pill row
@@ -108,7 +108,7 @@ class _InteractiveMeasurementDiagramsState
     double bestDist = double.infinity;
     for (final CircumferenceStationSpec st in stations) {
       final double sx =
-          OttobockCircumferentialPainter.screenXFraction(
+          AnatomicalCircumferentialPainter.screenXFraction(
             st,
             isLeftSide: isLeft,
           ) *
@@ -360,7 +360,7 @@ class _InteractiveMeasurementDiagramsState
         ),
         const SizedBox(height: 14),
 
-        // 1. Ottobock-style Circumferential Wireframe Sheet with pixel-aligned callout pills
+        // 1. Anatomical Circumferential Wireframe Sheet with pixel-aligned callout pills
         ClinicalCard(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
           child: Column(
@@ -411,7 +411,7 @@ class _InteractiveMeasurementDiagramsState
               LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints c) {
                   // Ensure at least 78dp per callout station so pills never overlap;
-                  // scrolls smoothly horizontally on narrow phones just like an Ottobock chart!
+                  // scrolls smoothly horizontally on narrow phones like a clinical chart!
                   final double minWidth = math.max(
                     c.maxWidth,
                     stations.length * 78.0 + 36.0,
@@ -439,9 +439,9 @@ class _InteractiveMeasurementDiagramsState
                                 height: 196,
                                 child: CustomPaint(
                                   key: const ValueKey<String>(
-                                    'ottobock_circ_canvas',
+                                    'anatomical_circ_canvas',
                                   ),
-                                  painter: OttobockCircumferentialPainter(
+                                  painter: AnatomicalCircumferentialPainter(
                                     family: widget.family,
                                     stations: stations,
                                     activeIndex: _activeCircIndex,
@@ -463,7 +463,7 @@ class _InteractiveMeasurementDiagramsState
                               children:
                                   stations.map((CircumferenceStationSpec st) {
                                     final double xFrac =
-                                        OttobockCircumferentialPainter.screenXFraction(
+                                        AnatomicalCircumferentialPainter.screenXFraction(
                                           st,
                                           isLeftSide: isLeft,
                                         );
@@ -557,7 +557,7 @@ class _InteractiveMeasurementDiagramsState
         ),
         const SizedBox(height: 14),
 
-        // 2. Ottobock-style Longitudinal Sound vs Affected Sheet + Live Deltas
+        // 2. Anatomical Longitudinal Sound vs Affected Sheet + Live Deltas
         ClinicalCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -583,9 +583,9 @@ class _InteractiveMeasurementDiagramsState
                       width: double.infinity,
                       height: 276,
                       child: CustomPaint(
-                        key: const ValueKey<String>('ottobock_long_canvas'),
+                        key: const ValueKey<String>('anatomical_long_canvas'),
                         size: const Size(double.infinity, 276),
-                        painter: OttobockLongitudinalPainter(
+                        painter: AnatomicalLongitudinalPainter(
                           family: widget.family,
                           isLeftAffected: isLeft,
                           activeFieldIndex: _activeLongIndex,

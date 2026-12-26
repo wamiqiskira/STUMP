@@ -41,7 +41,7 @@ void main() {
   });
 
   testWidgets(
-    'creates unified Patient+Case+Ottobock 1-inch measurements on ONE page and shows on Notes-style Home',
+    'creates unified Patient+Case+Anatomical 1-inch measurements on ONE page and shows on Notes-style Home',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1280, 960);
       tester.view.devicePixelRatio = 1.0;
@@ -75,7 +75,7 @@ void main() {
         // Fill patient info + enter 1-inch circumferential & longitudinal values on the SAME page!
         await tester.enterText(
           find.widgetWithText(TextField, 'Patient full name *'),
-          'Ramesh Ottobock Sheet',
+          'Ramesh Anatomical Sheet',
         );
 
         final Finder circ0 = find.descendant(
@@ -108,7 +108,7 @@ void main() {
         // Verify patient + case + all 3 measurements persisted in SQLite losslessly
         final patients = await db.select(db.patients).get();
         expect(
-          patients.any((p) => p.fullName == 'Ramesh Ottobock Sheet'),
+          patients.any((p) => p.fullName == 'Ramesh Anatomical Sheet'),
           isTrue,
         );
         final cases = await db.select(db.cases).get();
@@ -119,7 +119,7 @@ void main() {
         // Return to Notes-style Home Screen and confirm record card appears immediately
         await tester.tap(find.byTooltip('Back to home'));
         await tester.pumpAndSettle();
-        expect(find.text('Ramesh Ottobock Sheet'), findsOneWidget);
+        expect(find.text('Ramesh Anatomical Sheet'), findsOneWidget);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 20));
@@ -388,7 +388,7 @@ void main() {
           'Exam Dropdown Patient',
         );
 
-        // Quick action button right below Ottobock diagrams scrolls to inline Examination dropdowns.
+        // Quick action button right below anatomical diagrams scrolls to inline Examination dropdowns.
         final Finder addExamBtn = find.text('Add examination');
         await tester.ensureVisible(addExamBtn);
         await tester.tap(addExamBtn);

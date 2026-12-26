@@ -324,7 +324,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             message:
                                 allRecords.isEmpty
                                     ? 'Start a single-page clinical record with patient info, '
-                                        'Ottobock 1-inch circumferential & longitudinal diagrams, '
+                                        'Anatomical 1-inch circumferential & longitudinal diagrams, '
                                         'clinic sketchpad, notes, photos, and PDF export.'
                                     : 'Try clearing search text or switching the filter chip.',
                             actionLabel:
